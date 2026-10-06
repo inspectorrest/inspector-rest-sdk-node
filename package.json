@@ -1,0 +1,40 @@
+{
+	"name": "@sqaft/inspector-sdk",
+	"version": "0.0.1",
+	"description": "HTTP client'lardan (axios, @sqaft/reverse-client, PHP Guzzle) @sqaft/inspector-api'ye event gönderen SDK.",
+	"main": "src/index.js",
+	"exports": {
+		".": "./src/index.js",
+		"./axios": "./src/adapters/axios.js",
+		"./reverse-client": "./src/adapters/reverse_client.js",
+		"./schema": "./schema/ingest.schema.json",
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"src",
+		"schema"
+	],
+	"scripts": {
+		"test": "node --test 'test/**/*.test.js'"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/sqaft/sqaft-inspector-sdk.git"
+	},
+	"license": "ISC",
+	"engines": {
+		"node": ">=20.3"
+	},
+	"devDependencies": {
+		"ajv": "^8.17.1",
+		"axios": "^1.7.9"
+	},
+	"imports": {
+		"#platform": {
+			"workerd": "./src/platform/universal.js",
+			"worker": "./src/platform/universal.js",
+			"browser": "./src/platform/universal.js",
+			"default": "./src/platform/node.js"
+		}
+	}
+}

@@ -1,0 +1,67 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://sqaft.com/schemas/inspector-ingest.json",
+	"title": "Inspector ingest envelope",
+	"description": "POST /api/ingest gövdesi. Alanlar serbesttir (additionalProperties kısıtlanmaz); yalnızca inspector-api'nin kullandığı alanlar tanımlıdır.",
+	"type": "object",
+	"required": ["events"],
+	"properties": {
+		"service": { "type": ["string", "null"] },
+		"instance_id": { "type": ["string", "null"] },
+		"dropped": { "type": ["integer", "null"], "minimum": 0 },
+		"events": {
+			"type": "array",
+			"items": { "$ref": "#/definitions/event" }
+		}
+	},
+	"definitions": {
+		"labels": {
+			"type": "object",
+			"additionalProperties": { "type": "string" }
+		},
+		"headers": {
+			"type": "object"
+		},
+		"error": {
+			"type": ["object", "null"],
+			"properties": {
+				"name": { "type": ["string", "null"] },
+				"message": { "type": ["string", "null"] },
+				"code": {},
+				"stack": { "type": ["string", "null"] },
+				"request_id": { "type": ["string", "null"] },
+				"details": {}
+			}
+		},
+		"event": {
+			"type": "object",
+			"required": ["type", "request_id"],
+			"properties": {
+				"type": { "type": "string", "enum": ["request", "response", "body", "retry", "error", "settled"] },
+				"ts": { "type": "number" },
+				"request_id": { "type": "string", "minLength": 1 },
+				"labels": { "$ref": "#/definitions/labels" },
+				"attempt": { "type": ["integer", "null"] },
+				"method": { "type": "string" },
+				"url": { "type": "string" },
+				"headers": { "$ref": "#/definitions/headers" },
+				"proxy_url": { "type": ["string", "null"] },
+				"body": {},
+				"body_truncated": { "type": "boolean" },
+				"status": { "type": "integer" },
+				"duration_ms": { "type": ["number", "null"] },
+				"bytes": { "type": ["integer", "null"] },
+				"parse_ok": { "type": ["boolean", "null"] },
+				"read_ms": { "type": ["number", "null"] },
+				"policy": {},
+				"stage": { "type": ["string", "null"] },
+				"delay_ms": { "type": ["number", "null"] },
+				"exhausted": { "type": ["boolean", "null"] },
+				"phase": { "type": ["string", "null"] },
+				"outcome": { "type": "string" },
+				"attempts": { "type": ["integer", "null"] },
+				"error": { "$ref": "#/definitions/error" }
+			}
+		}
+	}
+}
