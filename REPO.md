@@ -14,7 +14,7 @@ HTTP client'lardan `@inspector-rest/api`'ye event gönderen SDK. Node (`@inspect
 
 - Wire formatının tek kaynağı `schema/ingest.schema.json`'dır. `inspector-rest-api` ingest gövdesini bu şemayla doğrular; event alanları değişirse şemayı, `inspector-rest-api`'nin `src/db/insert_events.js` dosyasını ve `README.md`'deki event tablosunu birlikte güncelle.
 - Node ve PHP tarafı aynı config anahtarlarını ve label birleştirme sırasını paylaşır; birinde değişirse diğerini de güncelle.
-- Otomatik label'lar (`server_host`, `app_package`, `app_commit`) `inspector-rest-web`'in `src/lib/autoLabels.js` dosyasındaki `AUTO_LABEL_KEYS` ile eşleşir.
+- Otomatik label'lar (`server_host`, `app_package`, `app_commit`) `inspector-rest-app`'in `src/lib/autoLabels.js` dosyasındaki `AUTO_LABEL_KEYS` ile eşleşir.
 
 ## inspector-rest Paketleri Hakkında
 
