@@ -60,8 +60,8 @@ test('find_package_root: hiçbir yerde package.json yoksa null döner', () => {
 	}
 });
 
-test('find_caller_file: inspector-sdk\'nın kendi frame\'lerini atlar, ilk dış çağırıcıyı döner', () => {
-	// inspector-sdk'nın GERÇEK paket köküne göre frame üretiyoruz — is_own_frame OWN_ROOT'u
+test('find_caller_file: @inspector-rest/sdk\'nın kendi frame\'lerini atlar, ilk dış çağırıcıyı döner', () => {
+	// @inspector-rest/sdk'nın GERÇEK paket köküne göre frame üretiyoruz — is_own_frame OWN_ROOT'u
 	// runtime_identity.js'in kendi __dirname'inden hesaplıyor, sahte "/repo/..." yolları eşleşmez.
 	const own_root = path.resolve(__dirname, '..');
 	const stack = [

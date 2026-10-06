@@ -9,7 +9,7 @@ const path = require('path');
 // paketi işaret eder — onu ÇALIŞTIRAN nihai uygulamayı DEĞİL. Örn. bir SDK paketi
 // `@acme/sdk` olarak gider; onu tüketen uygulamanın adı/commit'i değil. Bunun için
 // `create_inspector` çağrı anında (bkz. create_inspector.js) yakalanan stack trace'te
-// inspector-sdk'nın KENDİ dosyalarını atlayıp ilk dış çağırıcı frame'i bulunur; oradan
+// @inspector-rest/sdk'nın KENDİ dosyalarını atlayıp ilk dış çağırıcı frame'i bulunur; oradan
 // yukarı doğru en yakın `package.json` kazanır (node_modules içinde olsa bile — asıl
 // aranan tam da bu: paket npm bağımlılığı olarak kurulmuşsa nearest package.json onun
 // kendi package.json'ıdır).
@@ -21,7 +21,7 @@ const HEX40 = /^[0-9a-f]{40}$/;
 // `git rev-parse --short=12 HEAD` ile aynı kırpma.
 const short_sha = ( sha ) => (typeof sha === 'string' && sha.length > 0 ? sha.slice(0, 12) : undefined);
 
-// inspector-sdk'nın kendi paket kökü (src/ -> paket kökü). Stack trace'te bu dizinin
+// @inspector-rest/sdk'nın kendi paket kökü (src/ -> paket kökü). Stack trace'te bu dizinin
 // altındaki frame'ler (adapter'lar dahil) "çağıran" sayılmaz, atlanır.
 const OWN_ROOT = path.resolve(__dirname, '..');
 
@@ -34,7 +34,7 @@ const parse_stack_frame_file = ( line ) => {
 	return match ? match[1] : undefined;
 };
 
-// `stack`'i baştan tarar (ilk satır "Error" başlığıdır, atlanır); inspector-sdk'nın kendi
+// `stack`'i baştan tarar (ilk satır "Error" başlığıdır, atlanır); @inspector-rest/sdk'nın kendi
 // frame'lerini ve dosya olmayan girdileri (native/internal) geçip İLK dış çağırıcı dosyayı
 // döner. Bu, `create_inspector(...)` (bkz. o dosyadaki `new Error().stack`)
 // SENKRON çağrıldığı anda yakalanan bir stack olmalı — event emit anında (request/response

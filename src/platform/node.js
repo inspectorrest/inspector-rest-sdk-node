@@ -5,7 +5,7 @@ const { get_runtime_identity } = require('../runtime_identity');
 
 // Bağlam, paketin birden çok kopyası kurulduğunda da (ör. tüketici ve bir SDK farklı kopya
 // yüklerse) paylaşılsın diye global bir sembol altında tutulur.
-const STORAGE_KEY = Symbol.for('sqaft.inspector_sdk.label_storage');
+const STORAGE_KEY = Symbol.for('inspector_rest.sdk.label_storage');
 const storage = (globalThis[STORAGE_KEY] ??= new AsyncLocalStorage());
 
 const label_store = {

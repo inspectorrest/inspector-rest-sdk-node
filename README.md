@@ -1,19 +1,19 @@
-# @sqaft/inspector-sdk
+# @inspector-rest/sdk
 
-HTTP client'lardan [`@sqaft/inspector-api`](../sqaft-inspector-api)'ye istek/yanıt event'leri gönderen SDK. Node ve PHP tarafı aynı repoda durur.
+HTTP client'lardan [`@inspector-rest/api`](../inspector-rest-api)'ye istek/yanıt event'leri gönderen SDK. Node ve PHP tarafı aynı repoda durur.
 
 | Client | Paket | Giriş noktası |
 |---|---|---|
-| `@sqaft/reverse-client` | `@sqaft/inspector-sdk` | `@sqaft/inspector-sdk/reverse-client` |
-| axios | `@sqaft/inspector-sdk` | `@sqaft/inspector-sdk/axios` |
-| PHP Guzzle | `sqaft/inspector-sdk` | `Sqaft\InspectorSdk\GuzzleMiddleware` |
+| `@sqaft/reverse-client` | `@inspector-rest/sdk` | `@inspector-rest/sdk/reverse-client` |
+| axios | `@inspector-rest/sdk` | `@inspector-rest/sdk/axios` |
+| PHP Guzzle | `inspector-rest/sdk` | `InspectorRest\GuzzleMiddleware` |
 
-Kurulum (git bağımlılığı): `npm install git+https://github.com/sqaft/sqaft-inspector-sdk.git` / composer'da `vcs` repository olarak `https://github.com/sqaft/sqaft-inspector-sdk.git`.
+Kurulum (git bağımlılığı): `npm install git+https://github.com/inspectorrest/inspector-rest-sdk.git` / composer'da `vcs` repository olarak `https://github.com/inspectorrest/inspector-rest-sdk.git`.
 
 ## Node
 
 ```js
-const { create_inspector, with_labels } = require('@sqaft/inspector-sdk');
+const { create_inspector, with_labels } = require('@inspector-rest/sdk');
 
 const inspector = create_inspector({
 	server_url: 'https://inspector-api.example.com',
@@ -49,7 +49,7 @@ Gönderim hataları isteği etkilemez: ağ hatası ve 5xx/408/429 cevaplarında 
 
 ```js
 const { create_client } = require('@sqaft/reverse-client');
-const create_reverse_client_observer = require('@sqaft/inspector-sdk/reverse-client');
+const create_reverse_client_observer = require('@inspector-rest/sdk/reverse-client');
 
 const client = create_client({ observer: create_reverse_client_observer(inspector) });
 ```
@@ -59,7 +59,7 @@ Inspector'ın ömrü (`flush`/`close`) çağırana aittir; `client.dispose()` on
 ### axios
 
 ```js
-const instrument_axios = require('@sqaft/inspector-sdk/axios');
+const instrument_axios = require('@inspector-rest/sdk/axios');
 
 const eject = instrument_axios(axios, inspector, { labels: { service: 'billing' } });
 
@@ -73,9 +73,9 @@ axios.get(url, { inspector_labels: { op: 'list' } });
 ```php
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
-use Sqaft\InspectorSdk\GuzzleMiddleware;
-use Sqaft\InspectorSdk\Inspector;
-use Sqaft\InspectorSdk\Labels;
+use InspectorRest\GuzzleMiddleware;
+use InspectorRest\Inspector;
+use InspectorRest\Labels;
 
 $inspector = new Inspector([
     'server_url' => 'https://inspector-api.example.com',
@@ -103,7 +103,7 @@ Node tarafı Node ≥ 20, Cloudflare Workers ve tarayıcıda aynı kodla çalı�
 | varsayılan (Node) | `src/platform/node.js` | `with_labels` AsyncLocalStorage'dır (paketin birden çok kopyası arasında da paylaşılır); `server_host` / `app_package` / `app_commit` otomatik eklenir. |
 | `workerd` / `worker` / `browser` | `src/platform/universal.js` | AsyncLocalStorage olmadığı için `with_labels` bir yığındır: `fn` (async ise promise sonuçlanana kadar) çalışırken başlatılan istekler label'ları taşır; eşzamanlı akışlarda en içteki bağlam kazanır, kesin ayrım için `inspector_labels` kullanın. Otomatik ortam label'ları yoktur. |
 
-Aynı axios mantığıyla (`@sqaft/inspector-sdk/axios`) her çalışma zamanında istek izlenebilir; PHP için `Sqaft\InspectorSdk\GuzzleMiddleware` ya da (enjekte edilen client'lara middleware eklenemiyorsa) `Inspector`'ın `onRequest` / `onResponse` / `onBody` / `onError` / `onSettled` metotları doğrudan kullanılır.
+Aynı axios mantığıyla (`@inspector-rest/sdk/axios`) her çalışma zamanında istek izlenebilir; PHP için `InspectorRest\GuzzleMiddleware` ya da (enjekte edilen client'lara middleware eklenemiyorsa) `Inspector`'ın `onRequest` / `onResponse` / `onBody` / `onError` / `onSettled` metotları doğrudan kullanılır.
 
 ## Label'lar
 
@@ -122,7 +122,7 @@ Label'lar key bazında birleşir; sonraki, önceki key'i ezer. Değerler string'
 
 ## Event şeması
 
-Gövde `{ service, instance_id, dropped, events[] }` biçimindedir; tam tanım `schema/ingest.schema.json` (`@sqaft/inspector-sdk/schema`). Her event `type`, `ts`, `request_id` ve `labels` taşır.
+Gövde `{ service, instance_id, dropped, events[] }` biçimindedir; tam tanım `schema/ingest.schema.json` (`@inspector-rest/sdk/schema`). Her event `type`, `ts`, `request_id` ve `labels` taşır.
 
 | `type` | Alanlar |
 |---|---|

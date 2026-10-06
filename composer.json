@@ -1,6 +1,6 @@
 {
-	"name": "sqaft/inspector-sdk",
-	"description": "Guzzle isteklerini @sqaft/inspector-api'ye bildiren SDK.",
+	"name": "inspector-rest/sdk",
+	"description": "Guzzle isteklerini @inspector-rest/api'ye bildiren SDK.",
 	"type": "library",
 	"license": "ISC",
 	"require": {
@@ -12,12 +12,12 @@
 	},
 	"autoload": {
 		"psr-4": {
-			"Sqaft\\InspectorSdk\\": "php/src/"
+			"InspectorRest\\": "php/src/"
 		}
 	},
 	"autoload-dev": {
 		"psr-4": {
-			"Sqaft\\InspectorSdk\\Tests\\": "php/tests/"
+			"InspectorRest\\Tests\\": "php/tests/"
 		}
 	},
 	"scripts": {

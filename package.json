@@ -1,7 +1,7 @@
 {
-	"name": "@sqaft/inspector-sdk",
+	"name": "@inspector-rest/sdk",
 	"version": "0.0.1",
-	"description": "HTTP client'lardan (axios, @sqaft/reverse-client, PHP Guzzle) @sqaft/inspector-api'ye event gönderen SDK.",
+	"description": "HTTP client'lardan (axios, @sqaft/reverse-client, PHP Guzzle) @inspector-rest/api'ye event gönderen SDK.",
 	"main": "src/index.js",
 	"exports": {
 		".": "./src/index.js",
@@ -19,7 +19,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/sqaft/sqaft-inspector-sdk.git"
+		"url": "git+https://github.com/inspectorrest/inspector-rest-sdk.git"
 	},
 	"license": "ISC",
 	"engines": {

@@ -78,7 +78,7 @@ test('label birleşimi: runtime < config.labels < with_labels < payload.labels, 
 	assert.equal('empty' in event.labels, false);
 	assert.equal('nothing' in event.labels, false);
 	assert.equal(typeof event.labels.server_host, 'string');
-	assert.equal(event.labels.app_package, '@sqaft/inspector-sdk');
+	assert.equal(event.labels.app_package, '@inspector-rest/sdk');
 
 	await inspector.close();
 	restore();

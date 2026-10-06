@@ -69,7 +69,7 @@ test('node platform: ortam label\'ları eklenir', () => {
 		})();
 	`;
 	const labels = JSON.parse(execFileSync(process.execPath, [ '-e', script ], { cwd: root, encoding: 'utf8' }));
-	assert.equal(labels.app_package, '@sqaft/inspector-sdk');
+	assert.equal(labels.app_package, '@inspector-rest/sdk');
 	assert.ok(labels.server_host);
 });
 

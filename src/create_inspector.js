@@ -4,7 +4,7 @@ const normalize_labels = require('./normalize_labels');
 const { current_labels } = require('./label_context');
 const { get_runtime_identity } = require('#platform');
 
-// Bir inspector sunucusuna (bkz. @sqaft/inspector-api) event gönderen örnek. HTTP
+// Bir inspector sunucusuna (bkz. @inspector-rest/api) event gönderen örnek. HTTP
 // client'ların (reverse-client, axios, ...) lifecycle event'lerini düz JSON event'lere
 // çevirip transport kuyruğuna koyar. Her `on_*` metodu senkron ve anlık döner
 // (transport.push kuyruğa atıp çıkar) — çağıran isteğin akışına hiçbir şey eklemez.
