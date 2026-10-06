@@ -1,6 +1,6 @@
 {
 	"$schema": "http://json-schema.org/draft-07/schema#",
-	"$id": "https://sqaft.com/schemas/inspector-ingest.json",
+	"$id": "https://inspector.rest/schemas/inspector-ingest.json",
 	"title": "Inspector ingest envelope",
 	"description": "POST /api/ingest gövdesi. Alanlar serbesttir (additionalProperties kısıtlanmaz); yalnızca @inspector-rest/api'nin kullandığı alanlar tanımlıdır.",
 	"type": "object",
