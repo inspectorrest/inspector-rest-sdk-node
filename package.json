@@ -1,7 +1,7 @@
 {
 	"name": "@inspector-rest/sdk",
 	"version": "0.0.1",
-	"description": "HTTP client'lardan (axios, @sqaft/reverse-client, PHP Guzzle) @inspector-rest/api'ye event gönderen SDK.",
+	"description": "HTTP client'lardan (axios, @sqaft/reverse-client, PHP Guzzle) inspector.rest'e event gönderen SDK.",
 	"main": "src/index.js",
 	"exports": {
 		".": "./src/index.js",

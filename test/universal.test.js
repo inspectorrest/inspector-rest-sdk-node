@@ -42,7 +42,7 @@ test('universal platform: with_labels async akışta çalışır, ortam label\'�
 
 			const sent = [];
 			global.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, status: 200 }; };
-			const inspector = create_inspector({ server_url: 'http://x.test', labels: { env: 'e' } });
+			const inspector = create_inspector({ server_url: 'http://x.test', server_key: 'k', labels: { env: 'e' } });
 			inspector.on_request({ request_id: 'r', attempt: 1, method: 'GET', url: 'u', headers: {} });
 			await inspector.close();
 			console.log(JSON.stringify({ seen, labels: sent[0].events[0].labels }));
@@ -62,7 +62,7 @@ test('node platform: ortam label\'ları eklenir', () => {
 		(async () => {
 			const sent = [];
 			global.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, status: 200 }; };
-			const inspector = create_inspector({ server_url: 'http://x.test' });
+			const inspector = create_inspector({ server_url: 'http://x.test', server_key: 'k' });
 			inspector.on_request({ request_id: 'r', attempt: 1, method: 'GET', url: 'u', headers: {} });
 			await inspector.close();
 			console.log(JSON.stringify(sent[0].events[0].labels));

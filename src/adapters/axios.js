@@ -5,7 +5,7 @@ const { current_labels } = require('../label_context');
 // `error` ve `settled` event'leri). Axios'un kendi retry'ı olmadığı için `retry` event'i
 // üretilmez, `attempt` her zaman 1'dir.
 //
-//   const inspector = create_inspector({ server_url, server_key });
+//   const inspector = create_inspector({ server_key });
 //   instrument_axios(axios, inspector, { labels: { service: 'billing' } });
 //
 // Label'lar: `options.labels` (en düşük) < `with_labels(...)` bağlamı < istek config'indeki

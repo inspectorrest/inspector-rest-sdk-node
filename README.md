@@ -1,6 +1,6 @@
 # @inspector-rest/sdk
 
-HTTP client'lardan [`@inspector-rest/api`](../inspector-rest-api)'ye istek/yanıt event'leri gönderen SDK. Node ve PHP tarafı aynı repoda durur.
+HTTP client'lardan [inspector.rest](https://inspector.rest)'e (API: [`inspector-rest-api`](../inspector-rest-api)) istek/yanıt event'leri gönderen SDK. Node ve PHP tarafı aynı repoda durur.
 
 | Client | Paket | Giriş noktası |
 |---|---|---|
@@ -10,14 +10,21 @@ HTTP client'lardan [`@inspector-rest/api`](../inspector-rest-api)'ye istek/yanı
 
 Kurulum (git bağımlılığı): `npm install git+https://github.com/inspectorrest/inspector-rest-sdk.git` / composer'da `vcs` repository olarak `https://github.com/inspectorrest/inspector-rest-sdk.git`.
 
+## Nasıl çalışır
+
+1. [Console](https://console.inspector.rest)'da bir organizasyon altında proje ve ortam (ör. `local`, `production`) oluşturulur.
+2. Ortamın sayfasında üretilen ingest key'i (`irk_…`) SDK'ya `server_key` olarak verilir. Her ortamın kendi key'i vardır; event'ler key'in ait olduğu ortama yazılır.
+3. Event'ler `https://app.inspector.rest/<org>/<project>/<env>` adresinde (console'daki "Open" düğmesi) canlı görünür.
+
+`server_url` verilmezse event'ler `https://api.inspector.rest`'e gider. Key tek başına yeterlidir: hangi organizasyon, proje ve ortama yazılacağı key'den çözülür.
+
 ## Node
 
 ```js
 const { create_inspector, with_labels } = require('@inspector-rest/sdk');
 
 const inspector = create_inspector({
-	server_url: 'https://inspector-api.example.com',
-	server_key: process.env.INSPECTOR_KEY,
+	server_key: process.env.INSPECTOR_SERVER_KEY, // console'daki ortamın ingest key'i (irk_…)
 	service: 'billing',
 	labels: { env: 'prod' },
 });
@@ -30,8 +37,8 @@ await inspector.close();
 
 | Anahtar | Varsayılan | Açıklama |
 |---|---|---|
-| `server_url` | — (zorunlu) | Inspector API adresi. Event'ler `{origin}/api/ingest`'e gider. |
-| `server_key` | — | `x-inspector-key` header'ı (API'deki `INSPECTOR_KEY`). |
+| `server_url` | `https://api.inspector.rest` | Inspector API adresi. Event'ler `{origin}/api/ingest`'e gider. Boş/verilmezse varsayılan kullanılır; yalnızca farklı bir API'ye (ör. lokal `http://localhost:4000`) göndermek için gerekir. |
+| `server_key` | — (gönderim için gerekli) | Console'da ortamın ingest key'i (`irk_…`), `x-inspector-key` header'ı olarak gider. Event'ler key'in ait olduğu ortama yazılır. Verilmezse (ya da boş string ise) event gönderilmez: başlangıçta bir kez uyarı yazılır, inspector no-op çalışır ve istekler etkilenmez. |
 | `service` | — | Event'lere eklenen servis adı. |
 | `labels` | `{}` | Her event'e eklenen sabit label'lar. |
 | `capture_body` | `true` | `false` ise istek/yanıt gövdeleri gönderilmez. |
@@ -43,7 +50,7 @@ await inspector.close();
 | `timeout_ms` | `5000` | Gönderim zaman aşımı. |
 | `failure_threshold` / `circuit_open_ms` | `3` / `30000` | Art arda bu kadar hatadan sonra devre bu süre açık kalır; istekler etkilenmez. |
 
-Gönderim hataları isteği etkilemez: ağ hatası ve 5xx/408/429 cevaplarında batch kuyruğun başına geri konur, art arda `failure_threshold` hatadan sonra devre açılır. Diğer 4xx cevapları (geçersiz gövde, yanlış `server_key`) tekrar denemekle düzelmediği için batch atılır, event sayısı bir sonraki başarılı batch'te `dropped` olarak bildirilir.
+Gönderim hataları isteği etkilemez: ağ hatası ve 5xx/408/429 cevaplarında batch kuyruğun başına geri konur, art arda `failure_threshold` hatadan sonra devre açılır. Diğer 4xx cevapları (geçersiz gövde, geçersiz ya da revoke edilmiş `server_key` için 401) tekrar denemekle düzelmediği için batch atılır, event sayısı bir sonraki başarılı batch'te `dropped` olarak bildirilir.
 
 ### `@sqaft/reverse-client`
 
@@ -78,8 +85,7 @@ use InspectorRest\Inspector;
 use InspectorRest\Labels;
 
 $inspector = new Inspector([
-    'server_url' => 'https://inspector-api.example.com',
-    'server_key' => getenv('INSPECTOR_KEY'),
+    'server_key' => getenv('INSPECTOR_SERVER_KEY'), // console'daki ortamın ingest key'i (irk_…)
     'service' => 'billing',
 ]);
 
@@ -90,7 +96,7 @@ $client = new Client(['handler' => $stack]);
 Labels::with(['op' => 'list'], fn () => $client->get($url, ['inspector_labels' => ['call' => 'x']]));
 ```
 
-Config anahtarları Node ile aynıdır (`timeout`, `circuit_open_seconds` saniye cinsindendir; `flush_interval_ms` yoktur). PHP'de arka plan iş parçacığı olmadığı için event'ler `batch_size` dolunca, `flush()`/`close()` çağrılınca ve process kapanırken gönderilir. 4xx/5xx yanıtlar `error` (`phase: http`) ve `settled(outcome: error)` olarak bildirilir.
+Config anahtarları Node ile aynıdır (`server_url` varsayılanı ve `server_key` davranışı da dahil; `timeout`, `circuit_open_seconds` saniye cinsindendir; `flush_interval_ms` yoktur). PHP'de arka plan iş parçacığı olmadığı için event'ler `batch_size` dolunca, `flush()`/`close()` çağrılınca ve process kapanırken gönderilir. 4xx/5xx yanıtlar `error` (`phase: http`) ve `settled(outcome: error)` olarak bildirilir.
 
 `$stack->push(...)` gönderim öncesi son halini (Content-Length, çerezler dahil) görür ve her yönlendirme adımını ayrı istek sayar; `$stack->unshift(...)` yönlendirmeler sonrası mantıksal isteği görür.
 

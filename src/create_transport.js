@@ -12,6 +12,9 @@
 // `AbortSignal.timeout` var).
 const randomUUID = require('./uuid');
 
+// `server_url` verilmezse event'ler barındırılan inspector API'sine gider.
+const DEFAULT_SERVER_URL = 'https://api.inspector.rest';
+
 const DEFAULTS = {
 	batch_size: 50,
 	flush_interval_ms: 500,
@@ -25,7 +28,6 @@ const DEFAULTS = {
 
 module.exports = ( options = {} ) => {
 	const {
-		server_url,
 		server_key,
 		service,
 		batch_size,
@@ -36,9 +38,16 @@ module.exports = ( options = {} ) => {
 		circuit_open_ms,
 	} = { ...DEFAULTS, ...options };
 
-	if(!server_url) throw new Error('create_transport: server_url zorunlu');
+	const ingest_url = new URL('/api/ingest', options.server_url || DEFAULT_SERVER_URL).toString();
 
-	const ingest_url = new URL('/api/ingest', server_url).toString();
+	// `server_key` yoksa API her batch'i 401 ile reddeder. Boşuna trafik ve her batch için
+	// uyarı üretmemek için gönderim kapalı kalır (`push` / `flush` / `close` no-op), bir
+	// kez uyarılır. Uygulamanın istekleri etkilenmez.
+	if(!server_key) {
+		console.warn('[inspector] server_key verilmedi: event gönderilmeyecek (console\'da ortamın ingest key\'i gerekir)');
+		return { push: () => {}, flush: async () => {}, close: async () => {} };
+	}
+
 	const instance_id = randomUUID();
 
 	let queue = [];
@@ -109,7 +118,7 @@ module.exports = ( options = {} ) => {
 				method: 'POST',
 				headers: {
 					'content-type': 'application/json',
-					...(server_key ? { 'x-inspector-key': server_key } : {}),
+					'x-inspector-key': server_key,
 				},
 				body: JSON.stringify({ service, instance_id, dropped: batch_dropped, events: batch }),
 				signal: AbortSignal.timeout(timeout_ms),

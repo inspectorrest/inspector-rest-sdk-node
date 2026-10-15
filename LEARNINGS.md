@@ -5,3 +5,6 @@
 
 ## 2026-10-06 — Axios'ta ham gövde `transformResponse` içinde yakalanır
 Axios, response interceptor'a ulaştığında gövdeyi çoktan parse etmiştir. Ham metin, `transformResponse` dizisinin başına eklenen bir fonksiyonla (içinde `this` isteğin config'idir) yakalanır. Özel config alanları (`inspector_*`) response config'inde korunur.
+
+## 2026-10-15 — Spread ile birleştirilen varsayılanları `undefined` ezer
+`{ ...DEFAULTS, ...options }` içinde `options.server_url` açıkça `undefined` ise (ör. tanımsız bir env değişkeni) varsayılan da `undefined` olur. `server_url` bu yüzden `options.server_url || DEFAULT_SERVER_URL` ile çözülür; PHP tarafında `null` ve boş string aynı şekilde varsayılana düşer.

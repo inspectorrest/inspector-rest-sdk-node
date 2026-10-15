@@ -1,6 +1,6 @@
 {
 	"name": "inspector-rest/sdk",
-	"description": "Guzzle isteklerini @inspector-rest/api'ye bildiren SDK.",
+	"description": "Guzzle isteklerini inspector.rest'e bildiren SDK.",
 	"type": "library",
 	"license": "ISC",
 	"require": {

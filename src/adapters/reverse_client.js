@@ -2,7 +2,7 @@
 // event'lerini (`on_request`, `on_response`, `on_body`, `on_retry`, `on_error`,
 // `on_settled`) inspector'a iletir. Inspector'ın ömrü (flush/close) çağırana aittir.
 //
-//   const inspector = create_inspector({ server_url, server_key });
+//   const inspector = create_inspector({ server_key });
 //   create_client({ observer: create_reverse_client_observer(inspector) });
 module.exports = ( inspector ) => ({
 	on_request: ( p ) => inspector.on_request(p),
