@@ -4,7 +4,7 @@ HTTP client'lardan [inspector.rest](https://inspector.rest)'e (API: [`inspector-
 
 | Client | Paket | Giriş noktası |
 |---|---|---|
-| `@sqaft/reverse-client` | `@inspector-rest/sdk` | `@inspector-rest/sdk/reverse-client` |
+| `@sqaft-reverse/client` | `@inspector-rest/sdk` | `@inspector-rest/sdk/reverse-client` |
 | axios | `@inspector-rest/sdk` | `@inspector-rest/sdk/axios` |
 | PHP Guzzle | `inspector-rest/sdk` | `InspectorRest\GuzzleMiddleware` |
 
@@ -52,10 +52,10 @@ await inspector.close();
 
 Gönderim hataları isteği etkilemez: ağ hatası ve 5xx/408/429 cevaplarında batch kuyruğun başına geri konur, art arda `failure_threshold` hatadan sonra devre açılır. Diğer 4xx cevapları (geçersiz gövde, geçersiz ya da revoke edilmiş `server_key` için 401) tekrar denemekle düzelmediği için batch atılır, event sayısı bir sonraki başarılı batch'te `dropped` olarak bildirilir.
 
-### `@sqaft/reverse-client`
+### `@sqaft-reverse/client`
 
 ```js
-const { create_client } = require('@sqaft/reverse-client');
+const { create_client } = require('@sqaft-reverse/client');
 const create_reverse_client_observer = require('@inspector-rest/sdk/reverse-client');
 
 const client = create_client({ observer: create_reverse_client_observer(inspector) });

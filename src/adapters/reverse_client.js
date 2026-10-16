@@ -1,4 +1,4 @@
-// `@sqaft/reverse-client`'ın `observer` seçeneğine bağlanan köprü. Motorun lifecycle
+// `@sqaft-reverse/client`'ın `observer` seçeneğine bağlanan köprü. Motorun lifecycle
 // event'lerini (`on_request`, `on_response`, `on_body`, `on_retry`, `on_error`,
 // `on_settled`) inspector'a iletir. Inspector'ın ömrü (flush/close) çağırana aittir.
 //

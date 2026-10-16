@@ -3,7 +3,7 @@
 **Durum:** Geliştirme aşamasında  
 **Tür:** Bağımsız kütüphane / ürün
 
-HTTP client'lardan inspector.rest'e (`inspector-rest-api`) event gönderen SDK. Node (`@inspector-rest/sdk`: çekirdek, axios ve `@sqaft/reverse-client` adapter'ları) ve PHP (`inspector-rest/sdk`: Guzzle middleware) aynı repoda durur. Ayrıntılar: `README.md`.
+HTTP client'lardan inspector.rest'e (`inspector-rest-api`) event gönderen SDK. Node (`@inspector-rest/sdk`: çekirdek, axios ve `@sqaft-reverse/client` adapter'ları) ve PHP (`inspector-rest/sdk`: Guzzle middleware) aynı repoda durur. Ayrıntılar: `README.md`.
 
 ## Komutlar
 
