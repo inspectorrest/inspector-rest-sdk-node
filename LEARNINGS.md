@@ -29,3 +29,6 @@ Worker'a giden kayıtta hata nesneleri (özel alanlar kaybolur), `Headers`, `URL
 
 ## 2026-10-15 — Spread ile birleştirilen varsayılanları `undefined` ezer
 `{ ...DEFAULTS, ...options }` içinde `options.server_url` açıkça `undefined` ise (ör. tanımsız bir env değişkeni) varsayılan da `undefined` olur. Config bu yüzden tek tek çözülür (`resolve_config`), `server_url` için `config.server_url || undefined` kullanılır.
+
+## 2026-10-29 — Benchmark eşzamanlı işten çok etkilenir
+Benchmark sırasında aynı makinede kısa bir build çalışınca küçük gövdedeki istek/sn kaybı %8'den %13'e çıktı. Eşiklere karşı karar verilecek ölçümler makinede başka iş yokken alınır; sınıra yakın bir sonuç (ör. event loop bloğu 2 ms civarı) tek koşuyla değerlendirilmez.
