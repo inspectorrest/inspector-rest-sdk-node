@@ -20,6 +20,9 @@ export const BATCH_PART_NAME = 'batch';
 /** Error code of the 429 response sent when the monthly request limit is exhausted. */
 export const QUOTA_EXCEEDED_CODE = 'quota_exceeded';
 
+/** Error code of the 403 response sent while the organization is suspended. The SDK treats it like `quota_exceeded`. */
+export const ORGANIZATION_SUSPENDED_CODE = 'organization_suspended';
+
 export type IngestHeaders = Record<string, string | string[]>;
 
 export interface IngestSdkInfo {

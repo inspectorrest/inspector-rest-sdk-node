@@ -187,10 +187,10 @@ They are resolved asynchronously once at startup; nothing is read in the request
 | `2xx` | Done. `rejected` records (`{ accepted, rejected: [{ index, reason }] }`) are counted in `stats().rejected_records`. |
 | `413` | Splits the batch in halves and resends them (and lowers the batch size). A single record that is still too large is dropped and counted. |
 | `415` | Switches from zstd to gzip. |
-| `429` with `error.code: "quota_exceeded"` | Monthly request limit reached: stops capturing (no records are kept, nothing is serialized) and probes with an empty batch after `Retry-After` (default 60 s). Capturing resumes when the probe succeeds. |
+| `429` with `error.code: "quota_exceeded"`, `403` with `error.code: "organization_suspended"` | Monthly request limit reached or organization suspended: stops capturing (no records are kept, nothing is serialized) and probes with an empty batch after `Retry-After` (default 60 s). Capturing resumes when the probe succeeds. |
 | other `429`, `408`, `5xx` (including `503` with `Retry-After`), network errors, timeouts | Keeps the batch and retries with exponential backoff (honoring `Retry-After`) within the queue bound. After `failure_threshold` failures in a row the circuit stays open for `circuit_open_ms`. |
 | `401` | Invalid or revoked key: disables itself and warns once. |
-| other `4xx` | The batch cannot be fixed by retrying: it is dropped, counted and reported once. |
+| other `4xx` (including other `403`) | The batch cannot be fixed by retrying: it is dropped, counted and reported once. |
 
 ## Runtimes
 

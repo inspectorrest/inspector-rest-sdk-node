@@ -10,7 +10,7 @@ import type { Pipeline, PipelineStats, Status } from './pipeline';
 import { ByteQueue } from './queue';
 import type { Rec } from './rec';
 import { runtime_description } from './runtime';
-import { INGEST_PATH, KEY_HEADER, QUOTA_EXCEEDED_CODE } from './schema';
+import { INGEST_PATH, KEY_HEADER, ORGANIZATION_SUSPENDED_CODE, QUOTA_EXCEEDED_CODE } from './schema';
 import type { IngestDropped, IngestResponse } from './schema';
 import type { SerializeSettings } from './serialize';
 import { create_state, serialize_record } from './serialize';
@@ -56,6 +56,8 @@ interface SendResult {
 	status?: number;
 	delay_ms?: number;
 	detail?: string;
+	/** Why capturing pauses (`quota` results). */
+	reason?: string;
 }
 
 export class Transport implements Pipeline {
@@ -433,13 +435,14 @@ export class Transport implements Pipeline {
 		if(status === 401) return { kind: 'unauthorized', status };
 		if(status === 413) return { kind: 'split', status };
 		if(status === 415 && this.compressor.codec === 'zstd') return { kind: 'encoding', status };
-		if(status === 429) {
+		if(status === 429 || status === 403) {
 			let code: unknown;
 			try {
 				code = (JSON.parse(text) as { error?: { code?: unknown } })?.error?.code;
 			} catch { /* JSON değil */ }
-			if(code === QUOTA_EXCEEDED_CODE) return { kind: 'quota', status, delay_ms: delay_ms ?? QUOTA_RETRY_MS };
-			return { kind: 'retry', status, ...(delay_ms === undefined ? {} : { delay_ms }), detail: 'rate limited' };
+			if(status === 429 && code === QUOTA_EXCEEDED_CODE) return { kind: 'quota', status, delay_ms: delay_ms ?? QUOTA_RETRY_MS, reason: 'monthly request limit reached' };
+			if(status === 403 && code === ORGANIZATION_SUSPENDED_CODE) return { kind: 'quota', status, delay_ms: delay_ms ?? QUOTA_RETRY_MS, reason: 'organization suspended' };
+			if(status === 429) return { kind: 'retry', status, ...(delay_ms === undefined ? {} : { delay_ms }), detail: 'rate limited' };
 		}
 		if(status === 408 || status >= 500) return { kind: 'retry', status, ...(delay_ms === undefined ? {} : { delay_ms }) };
 		return { kind: 'drop', status, detail: text.slice(0, 200) };
@@ -462,7 +465,7 @@ export class Transport implements Pipeline {
 				return;
 			case 'quota':
 				this.dispose(batch);
-				this.enter_quota(result.delay_ms ?? QUOTA_RETRY_MS);
+				this.enter_quota(result.delay_ms ?? QUOTA_RETRY_MS, result.reason);
 				return;
 			case 'split':
 				this.on_too_large(batch);
@@ -567,10 +570,10 @@ export class Transport implements Pipeline {
 		this.clear_timers();
 	}
 
-	private enter_quota( delay_ms: number ): void {
+	private enter_quota( delay_ms: number, reason = 'monthly request limit reached' ): void {
 		if(this.status === 'active') {
 			this.status = 'quota_exceeded';
-			console.warn('[inspector] monthly request limit reached: capturing paused, probing for the limit to lift');
+			console.warn(`[inspector] ${reason}: capturing paused, probing for it to lift`);
 			this.stop_capturing();
 		}
 		if(this.status !== 'quota_exceeded') return;
@@ -593,11 +596,11 @@ export class Transport implements Pipeline {
 
 		if(result.kind === 'ok') {
 			this.status = 'active';
-			console.warn('[inspector] request limit lifted: capturing resumed');
+			console.warn('[inspector] capturing resumed');
 		} else if(result.kind === 'unauthorized') {
 			this.disable('the ingest key was rejected (401): inspector disabled. Check `server_key`.');
 		} else {
-			this.enter_quota(result.kind === 'quota' ? (result.delay_ms ?? QUOTA_RETRY_MS) : QUOTA_RETRY_MS);
+			this.enter_quota(result.kind === 'quota' ? (result.delay_ms ?? QUOTA_RETRY_MS) : QUOTA_RETRY_MS, result.reason);
 		}
 	}
 

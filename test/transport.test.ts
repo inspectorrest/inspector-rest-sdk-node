@@ -164,6 +164,56 @@ describe.each(MODES)('transport ($name)', ({ worker_thread }) => {
 		warn.mockRestore();
 	}, 20_000);
 
+	it('stops capturing on organization_suspended (403) and probes with an empty batch after Retry-After', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const inspector = h.make();
+		let suspended = true;
+		h.ingest.responder = () => (suspended ? { status: 403, headers: { 'retry-after': '1' }, body: { error: { code: 'organization_suspended', message: 'suspended' } } } : undefined);
+		run_request(inspector, 's1');
+		await inspector.flush();
+		await wait_for(() => inspector.stats().state === 'quota_exceeded');
+
+		const captured = inspector.stats().captured;
+		for(let i = 0; i < 20; i++) run_request(inspector, `paused${i}`);
+		expect(inspector.stats().captured).toBe(captured);
+		expect(inspector.stats().queued_records).toBe(0);
+
+		await wait_for(() => h.ingest.rejected.some(( r ) => r.batch.envelope.records.length === 0), 5000);
+		expect(h.ingest.records()).toHaveLength(0);
+
+		suspended = false;
+		await wait_for(() => inspector.stats().state === 'active', 8000);
+		run_request(inspector, 'resumed');
+		await inspector.flush();
+		expect(ids(h.ingest.records())).toEqual(['resumed']);
+		warn.mockRestore();
+	}, 20_000);
+
+	it('uses the default 60 s pause when organization_suspended has no Retry-After', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const inspector = h.make();
+		h.ingest.responder = () => ({ status: 403, body: { error: { code: 'organization_suspended', message: 'suspended' } } });
+		run_request(inspector, 's2');
+		await inspector.flush();
+		await wait_for(() => inspector.stats().state === 'quota_exceeded');
+		const requests = h.ingest.requests;
+		await sleep(1500);
+		expect(h.ingest.requests).toBe(requests);
+		warn.mockRestore();
+	});
+
+	it('drops the batch on a 403 without the suspension code', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const inspector = h.make();
+		h.ingest.responder = () => ({ status: 403, body: { error: { code: 'forbidden', message: 'no' } } });
+		run_request(inspector, 'f1');
+		await inspector.flush();
+		await sleep(200);
+		expect(inspector.stats().state).toBe('active');
+		expect(h.ingest.records()).toHaveLength(0);
+		warn.mockRestore();
+	});
+
 	it('treats a 429 without the quota code as a rate limit and retries', async () => {
 		const inspector = h.make({ failure_threshold: 10 });
 		let limited = true;

@@ -45,7 +45,7 @@ describe('ingest schema', () => {
 
 	it('exports the schema and the protocol constants from @inspector-rest/sdk/schema', () => {
 		expect(schema_module.ingest_schema).toEqual(JSON.parse(fs.readFileSync(path.join(root, 'schema/ingest.schema.json'), 'utf8')));
-		expect(schema_module).toMatchObject({ WIRE_VERSION: 1, INGEST_PATH: '/api/ingest', KEY_HEADER: 'x-inspector-key', QUOTA_EXCEEDED_CODE: 'quota_exceeded', BATCH_PART_NAME: 'batch' });
+		expect(schema_module).toMatchObject({ WIRE_VERSION: 1, INGEST_PATH: '/api/ingest', KEY_HEADER: 'x-inspector-key', QUOTA_EXCEEDED_CODE: 'quota_exceeded', ORGANIZATION_SUSPENDED_CODE: 'organization_suspended', BATCH_PART_NAME: 'batch' });
 	});
 });
 
