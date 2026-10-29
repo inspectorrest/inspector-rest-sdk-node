@@ -207,7 +207,7 @@ Shutdown: the SDK flushes on `beforeExit` and on SIGTERM / SIGINT (the signal is
 The SDK posts batches to `POST {origin}/api/ingest`. The format is defined in [`schema/ingest.schema.json`](schema/ingest.schema.json) (JSON Schema draft 07). The same schema, TypeScript types and protocol constants are exported for servers:
 
 ```ts
-import { ingest_schema, INGEST_PATH, KEY_HEADER, QUOTA_EXCEEDED_CODE } from '@inspector-rest/sdk/schema';
+import { ingest_schema, INGEST_PATH, KEY_HEADER, QUOTA_EXCEEDED_CODE, ORGANIZATION_SUSPENDED_CODE } from '@inspector-rest/sdk/schema';
 import type { IngestEnvelope, IngestRecord } from '@inspector-rest/sdk/schema';
 ```
 
