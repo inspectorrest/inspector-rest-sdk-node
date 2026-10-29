@@ -1,0 +1,36 @@
+name: Benchmark
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  bench:
+    name: reduced benchmark + SPEC gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: npm ci
+
+      # Reduced scenario set (bench/run_all.js --profile ci): each scenario runs with and
+      # without the SDK, three repetitions, medians compared. The step fails when a limit in
+      # bench/thresholds.json is exceeded.
+      - run: npm run bench
+
+      - name: Job summary
+        if: always()
+        run: |
+          echo '## Benchmark' >> "$GITHUB_STEP_SUMMARY"
+          cat bench/results/ci.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-results
+          path: bench/results/

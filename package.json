@@ -1,40 +1,77 @@
 {
 	"name": "@inspector-rest/sdk",
 	"version": "0.0.1",
-	"description": "HTTP client'lardan (axios, @sqaft-reverse/client, PHP Guzzle) inspector.rest'e event gönderen SDK.",
-	"main": "src/index.js",
+	"description": "Node SDK for inspector.rest: records HTTP client traffic (axios and other clients) with near-zero overhead.",
+	"main": "./dist/src/index.js",
+	"types": "./dist/src/index.d.ts",
 	"exports": {
-		".": "./src/index.js",
-		"./axios": "./src/adapters/axios.js",
-		"./reverse-client": "./src/adapters/reverse_client.js",
-		"./schema": "./schema/ingest.schema.json",
+		".": {
+			"types": "./dist/src/index.d.ts",
+			"default": "./dist/src/index.js"
+		},
+		"./axios": {
+			"types": "./dist/src/adapters/axios.d.ts",
+			"default": "./dist/src/adapters/axios.js"
+		},
+		"./reverse-client": {
+			"types": "./dist/src/adapters/reverse_client.d.ts",
+			"default": "./dist/src/adapters/reverse_client.js"
+		},
+		"./schema": {
+			"types": "./dist/src/schema.d.ts",
+			"default": "./dist/src/schema.js"
+		},
+		"./ingest.schema.json": "./schema/ingest.schema.json",
 		"./package.json": "./package.json"
 	},
 	"files": [
-		"src",
+		"dist",
 		"schema"
 	],
-	"scripts": {
-		"test": "node --test 'test/**/*.test.js'"
-	},
+	"sideEffects": false,
+	"keywords": [
+		"inspector",
+		"http",
+		"axios",
+		"observability",
+		"request-logging"
+	],
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/inspectorrest/inspector-rest-sdk.git"
+		"url": "git+https://github.com/inspectorrest/inspector-rest-sdk-node.git"
 	},
-	"license": "ISC",
+	"author": "Yakup Yigit <mail@yakupyigit.com>",
+	"license": "MIT",
 	"engines": {
-		"node": ">=20.3"
+		"node": ">=22"
+	},
+	"scripts": {
+		"build": "node scripts/build.mjs",
+		"prepare": "node scripts/build.mjs",
+		"typecheck": "tsc --noEmit",
+		"lint": "eslint .",
+		"test": "vitest run",
+		"bench": "node scripts/build.mjs && node bench/run_all.js --profile ci --reps 3 --out ci && node bench/report.js ci > bench/results/ci.md && node bench/check.js ci",
+		"bench:full": "node scripts/build.mjs && node bench/run_all.js --reps 3 --out full && node bench/report.js full > bench/results/full.md",
+		"bench:micro": "node scripts/build.mjs && node --expose-gc bench/micro.js"
+	},
+	"peerDependencies": {
+		"axios": ">=1.7.0"
+	},
+	"peerDependenciesMeta": {
+		"axios": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
-		"ajv": "^8.17.1",
-		"axios": "^1.7.9"
-	},
-	"imports": {
-		"#platform": {
-			"workerd": "./src/platform/universal.js",
-			"worker": "./src/platform/universal.js",
-			"browser": "./src/platform/universal.js",
-			"default": "./src/platform/node.js"
-		}
+		"@eslint/js": "9.39.5",
+		"@types/node": "24.19.2",
+		"ajv": "8.17.1",
+		"axios": "1.20.0",
+		"eslint": "9.39.5",
+		"globals": "17.13.0",
+		"typescript": "5.9.3",
+		"typescript-eslint": "8.72.1",
+		"vitest": "4.1.12"
 	}
 }

@@ -1,6 +1,6 @@
 .DS_Store
-
 node_modules
-vendor
-.phpunit.cache
-composer.lock
+dist
+bench/results/*.json
+bench/results/prof
+bench/results/ci.md
