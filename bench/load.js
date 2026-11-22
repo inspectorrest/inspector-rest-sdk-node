@@ -187,8 +187,10 @@ const main = async () => {
 			dropped_reported: final ? final.dropped : 0,
 			dropped_text_bodies: final ? final.dropped_text_bodies : 0,
 			dropped_binary_bodies: final ? final.dropped_binary_bodies : 0,
-			// SDK'nın kendi görüşü (uygulama thread'inde çalıştığı en uzun senkron süre).
+			// SDK'nın kendi görüşü (uygulama thread'inde çalıştığı en uzun senkron süre): duvar saati
+			// (kapı bunu kullanır) ve aynı dilimlerin thread CPU süresi (bilgi).
 			sdk_max_block_ms: sdk_stats ? sdk_stats.max_block_ms : 0,
+			sdk_max_block_cpu_ms: sdk_stats ? sdk_stats.max_block_cpu_ms : 0,
 			sdk_shed_level: sdk_stats ? sdk_stats.shed_level : 0,
 			sdk_send_failures: sdk_stats ? sdk_stats.send_failures : 0,
 			// Kayıp: beklenen - ulaşan. `unreported` = dropped sayacıyla bile açıklanamayan kayıp.

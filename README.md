@@ -91,7 +91,7 @@ Without a usable `server_key` the SDK warns once and does nothing; your requests
 |---|---|
 | `flush()` | Sends everything queued so far and waits (at most `close_timeout_ms`). Never rejects. Use it with `ctx.waitUntil(inspector.flush())` on Workers. |
 | `close()` | Final delivery attempt including batches in flight and requests still running (reported as in progress), then stops the inspector. Bounded by `close_timeout_ms`. |
-| `stats()` | Counters for diagnostics: state, captured / sent / dropped records, held bytes, shed level, `max_block_ms` (the longest synchronous stretch the SDK ran on your application thread). |
+| `stats()` | Counters for diagnostics: state, captured / sent / dropped records, held bytes, shed level, `max_block_ms` (the longest synchronous stretch the SDK ran on your application thread, wall clock) and `max_block_cpu_ms` (the longest thread CPU time of those stretches, without time the operating system gave to other threads; equal to `max_block_ms` where the runtime has no thread CPU clock). |
 
 ## Adapters
 
@@ -176,7 +176,7 @@ They are resolved asynchronously once at startup; nothing is read in the request
 
 - **Hot path.** The request path stores references only: no copying, no `JSON.stringify`, no encoding. Sizes are estimated with `string.length`. Labels are resolved once per request.
 - **One record per request.** Request, response, body, retries, errors and the final outcome are merged in memory and sent as one record with all attempts. A request that is still running after 2 s is sent as an "in progress" record that the finished record replaces.
-- **Serialization and compression are off the request path.** By default on a worker thread (the main thread only copies finished records, in slices of about a millisecond). Without a worker, serialization runs in short slices that yield to the event loop and compression runs in the libuv thread pool.
+- **Serialization and compression are off the request path.** By default on a worker thread (the main thread only copies finished records, in slices of at most about half a millisecond; when the event loop is too busy for that to keep up, a finishing request triggers the next slice right after its callback). Without a worker, serialization runs in short slices that yield to the event loop and compression runs in the libuv thread pool.
 - **Sending.** `fetch` with keep-alive, up to `max_in_flight` batches at once, a batch per 1 MiB or per second.
 - **Bounded memory.** Everything the SDK holds is bounded by `max_queue_bytes`. When the bound is hit the oldest records are dropped; the number is reported in the next batch (`dropped.records`).
 - **Load budget.** When serialization would use more than `max_cpu_share` of the application thread, more than `max_bytes_per_second` would be sent, or the queue fills up, the SDK sheds work in this order: binary bodies, then text bodies, then whole records (records are shed only for CPU or bandwidth pressure; a full queue drops its oldest records). Shed bodies are replaced by a descriptor with `omitted: 'load'`, and the counts (`dropped.text_bodies`, `dropped.binary_bodies`) show up in the app as "N bodies skipped because of load".
@@ -327,7 +327,7 @@ Every record is validated on its own. See [behavior under load](#behavior-under-
 
 ## Benchmark
 
-`bench/` holds a benchmark that compares an axios client with and without the SDK against a local target and a fake ingest server (separate processes): requests per second, p99 latency, main-thread CPU, the longest stretch the SDK blocked the event loop, memory and record loss.
+`bench/` holds a benchmark that compares an axios client with and without the SDK against a local target and a fake ingest server (separate processes): requests per second, p99 latency, main-thread CPU, the longest stretch the SDK ran synchronously on the event loop (`max_block_ms`, wall clock; the gate uses it), memory and record loss.
 
 ```sh
 npm run bench        # reduced set, repeated 3 times, then the gate (bench/thresholds.json)

@@ -21,15 +21,15 @@ console.log(`Machine: ${m.cpu}, ${m.cpus} cores, ${m.mem_gb} GB, Node ${m.node},
 
 for(const group of [...new Set(data.runs.map(( r ) => r.group))]) {
 	console.log(`### ${group}\n`);
-	console.log('| Scenario | Mode | req/s | Δ req/s | p99 ms | Δ p99 ms | main CPU µs/req | Δ main CPU | SDK max block ms | RSS peak MB | Δ RSS MB | loss (close) | loss (final) | dropped rec / text / bin |');
-	console.log('|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|');
+	console.log('| Scenario | Mode | req/s | Δ req/s | p99 ms | Δ p99 ms | main CPU µs/req | Δ main CPU | SDK max block ms | SDK max block CPU ms | RSS peak MB | Δ RSS MB | loss (close) | loss (final) | dropped rec / text / bin |');
+	console.log('|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|');
 	for(const sc of scenario_order.filter(( s ) => data.runs.find(( r ) => r.scenario === s).group === group)) {
 		for(const mode of mode_order) {
 			const r = agg.get(`${sc}|${mode}`);
 			if(!r) continue;
 			const b = mode === 'baseline' ? null : baseline_for(agg, sc);
 			const has_ev = r.events_expected !== undefined;
-			console.log(`| ${sc} | ${mode} | ${f(r.rps, 0)} | ${b ? `${sgn(100 * (r.rps - b.rps) / b.rps)}%` : '-'} | ${f(r.lat_p99_ms)} | ${b ? sgn(r.lat_p99_ms - b.lat_p99_ms) : '-'} | ${f(r.main_cpu_us_per_req)} | ${b ? `${sgn(100 * (r.main_cpu_us_per_req - b.main_cpu_us_per_req) / b.main_cpu_us_per_req)}%` : '-'} | ${has_ev ? f(r.sdk_max_block_ms, 2) : '-'} | ${f(r.rss_peak_mb, 0)} | ${b ? sgn(r.rss_peak_mb - b.rss_peak_mb, 0) : '-'} | ${has_ev ? `${f(r.loss_pct_at_close, 2)}%` : '-'} | ${has_ev ? `${f(r.loss_pct_final, 2)}%` : '-'} | ${has_ev ? `${f(r.dropped_reported, 0)} / ${f(r.dropped_text_bodies, 0)} / ${f(r.dropped_binary_bodies, 0)}` : '-'} |`);
+			console.log(`| ${sc} | ${mode} | ${f(r.rps, 0)} | ${b ? `${sgn(100 * (r.rps - b.rps) / b.rps)}%` : '-'} | ${f(r.lat_p99_ms)} | ${b ? sgn(r.lat_p99_ms - b.lat_p99_ms) : '-'} | ${f(r.main_cpu_us_per_req)} | ${b ? `${sgn(100 * (r.main_cpu_us_per_req - b.main_cpu_us_per_req) / b.main_cpu_us_per_req)}%` : '-'} | ${has_ev ? f(r.sdk_max_block_ms, 2) : '-'} | ${has_ev ? f(r.sdk_max_block_cpu_ms, 2) : '-'} | ${f(r.rss_peak_mb, 0)} | ${b ? sgn(r.rss_peak_mb - b.rss_peak_mb, 0) : '-'} | ${has_ev ? `${f(r.loss_pct_at_close, 2)}%` : '-'} | ${has_ev ? `${f(r.loss_pct_final, 2)}%` : '-'} | ${has_ev ? `${f(r.dropped_reported, 0)} / ${f(r.dropped_text_bodies, 0)} / ${f(r.dropped_binary_bodies, 0)}` : '-'} |`);
 		}
 	}
 	console.log('');

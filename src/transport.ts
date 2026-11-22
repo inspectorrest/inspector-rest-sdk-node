@@ -9,6 +9,7 @@ import type { ShedLevel } from './load';
 import type { Pipeline, PipelineStats, Status } from './pipeline';
 import { ByteQueue } from './queue';
 import type { Rec } from './rec';
+import { run_clock } from './run_clock';
 import { runtime_description } from './runtime';
 import { INGEST_PATH, KEY_HEADER, ORGANIZATION_SUSPENDED_CODE, QUOTA_EXCEEDED_CODE } from './schema';
 import type { IngestDropped, IngestResponse } from './schema';
@@ -111,6 +112,7 @@ export class Transport implements Pipeline {
 	send_failures = 0;
 	captured = 0;
 	max_block_ms = 0;
+	max_block_cpu_ms = 0;
 
 	constructor(
 		private readonly config: ResolvedConfig,
@@ -304,14 +306,16 @@ export class Transport implements Pipeline {
 		let total = 0;
 		let records = 0;
 		let slice_start = now_perf();
+		let clock_start = run_clock();
 
 		const tick = async (): Promise<void> => {
 			const t = now_perf();
 			if(t - slice_start < SLICE_MS) return;
 			this.budget.add_cpu(t - slice_start);
-			this.max_block_ms = Math.max(this.max_block_ms, t - slice_start);
+			this.note_block(t - slice_start, run_clock() - clock_start);
 			await yield_loop();
 			slice_start = now_perf();
+			clock_start = run_clock();
 		};
 
 		while(this.queue.length > 0 && total < this.batch_bytes && this.status !== 'disabled') {
@@ -353,13 +357,19 @@ export class Transport implements Pipeline {
 		}
 		if(current.count > 0) chunks.push(current.build());
 		this.budget.add_cpu(now_perf() - slice_start);
-		this.max_block_ms = Math.max(this.max_block_ms, now_perf() - slice_start);
+		this.note_block(now_perf() - slice_start, run_clock() - clock_start);
 
 		if(records === 0 && chunks.length === 0) return undefined;
 
 		const batch = this.new_batch(chunks, records, { ...this.dropped });
 		this.dropped = { records: 0, text_bodies: 0, binary_bodies: 0 };
 		return batch;
+	}
+
+	/** Biten bir serileştirme diliminin duvar saati ve CPU süresi. */
+	private note_block( wall_ms: number, cpu_ms: number ): void {
+		this.max_block_ms = Math.max(this.max_block_ms, wall_ms);
+		this.max_block_cpu_ms = Math.max(this.max_block_cpu_ms, cpu_ms);
 	}
 
 	private new_batch( chunks: Chunk[], records: number, dropped: IngestDropped ): Batch {
@@ -682,6 +692,7 @@ export class Transport implements Pipeline {
 			shed_level: this.level_cache,
 			send_failures: this.send_failures,
 			max_block_ms: this.max_block_ms,
+			max_block_cpu_ms: this.max_block_cpu_ms,
 		};
 	}
 }

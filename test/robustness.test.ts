@@ -69,6 +69,23 @@ describe.each(MODES)('robustness ($name)', ({ worker_thread }) => {
 		expect(h.ingest.latest().get('d1')?.outcome).toBe('ok');
 	});
 
+	it('delivers a mix of tiny records and bodies larger than one message', async () => {
+		const inspector = h.make();
+		const expected = new Map<string, number>();
+		for(let i = 0; i < 400; i++) {
+			const size = i % 50 === 0 ? 1_200_000 : i % 7 === 0 ? 150_000 : 300;
+			expected.set(`mix${i}`, size);
+			inspector.on_request({ request_id: `mix${i}`, method: 'GET', url: 'https://x.test/', headers: {} });
+			inspector.on_body({ request_id: `mix${i}`, raw_body: 'y'.repeat(size) });
+			inspector.on_settled({ request_id: `mix${i}`, outcome: 'ok', duration_ms: 1 });
+		}
+		await inspector.flush();
+		const latest = h.ingest.latest();
+		expect(latest.size).toBe(400);
+		for(const [id, size] of expected) expect(latest.get(id)?.attempts[0]?.response?.body?.text?.length).toBe(size);
+		expect(inspector.stats().sent_records).toBe(400);
+	});
+
 	it('copes with many requests in flight at once', async () => {
 		const inspector = h.make();
 		for(let i = 0; i < 2000; i++) inspector.on_request({ request_id: `p${i}`, method: 'GET', url: 'https://x.test/', headers: {} });
@@ -101,8 +118,10 @@ describe('thread selection', () => {
 		}
 		await inspector.flush();
 		expect(h.ingest.records()).toHaveLength(300);
-		const { max_block_ms } = inspector.stats();
+		const { max_block_ms, max_block_cpu_ms } = inspector.stats();
 		expect(max_block_ms).toBeGreaterThan(0);
 		expect(max_block_ms).toBeLessThan(25);
+		expect(max_block_cpu_ms).toBeGreaterThan(0);
+		expect(max_block_cpu_ms).toBeLessThan(25);
 	});
 });

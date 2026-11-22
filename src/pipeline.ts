@@ -15,8 +15,10 @@ export interface PipelineStats {
 	in_flight: number;
 	shed_level: ShedLevel;
 	send_failures: number;
-	/** SDK'nın uygulamanın thread'inde çalıştığı en uzun senkron süre (ms). */
+	/** SDK'nın uygulamanın thread'inde çalıştığı en uzun senkron süre (ms, duvar saati). */
 	max_block_ms: number;
+	/** Aynı süreler arasında thread CPU süresi en uzun olan (ms); `process.threadCpuUsage` yoksa `max_block_ms` ile aynı ölçüdür. */
+	max_block_cpu_ms: number;
 }
 
 /**

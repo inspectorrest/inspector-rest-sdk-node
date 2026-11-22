@@ -5,6 +5,7 @@ import type { ShedLevel } from './load';
 import type { Pipeline, PipelineStats, Status } from './pipeline';
 import { ByteQueue } from './queue';
 import type { Rec } from './rec';
+import { run_clock } from './run_clock';
 import type { IngestDropped } from './schema';
 import type { SerializeSettings } from './serialize';
 import { prepare_for_transfer } from './transfer';
@@ -18,12 +19,32 @@ export interface WorkerPipelineHooks {
 // Bundan daha kısa süre önce sonuçlanan kayıt ana thread'de kalır; böylece geç gelen olaylar
 // (`settled`'dan hemen sonra bildirilen bir `domain` hatası) ona hâlâ birleştirilebilir.
 const GRACE_MS = 15;
-const MAX_RECS_PER_MESSAGE = 256;
-const MAX_BYTES_PER_MESSAGE = 512 * 1024;
+// Bir mesaj ana thread'de sabit bir maliyet (mesaj kurma, worker'ı uyandırma) artı kayıt ve bayt
+// ile orantılı süre harcatır; mesajlar büyüdükçe kayıt başına maliyet düşer (8 kayıtlık mesajda
+// ~3,6 µs, 256 kayıtlıda ~1,5 µs, soğuk bellekte uygulama içinde ~3 µs). Mesaj bölünemeyen bir parçadır:
+// aşağıdaki sınırlar onu küçük tutar, dilim bütçesi de mesajlar arasında denetlenir.
+const MAX_RECS_PER_MESSAGE = 128;
+const MAX_BYTES_PER_MESSAGE = 256 * 1024;
+// Bir mesajın tahmini süresi (ms), uygulama içinde ölçülen değerlerden: sabit + kayıt başına nesne
+// grafı kopyası + KB başına string kopyası (1 MB'lık gövde ~0,3 ms). Dilimde kalan bütçeye sığmayan
+// kayıtlar bir sonraki dilime bırakılır; böylece dilim bütçeyi bir mesajın tamamı kadar aşmaz.
+const MESSAGE_MS_FIXED = 0.025;
+const MESSAGE_MS_PER_REC = 0.0028;
+const MESSAGE_MS_PER_KB = 0.0003;
 const WORKER_CPU_SHARE = 0.8;
-// Worker'a kopyalama, event loop turu başına yaklaşık bu kadar ms ile zaman dilimlenir.
-const SLICE_MS = 0.7;
-const MAX_SLICE_MS = 1.2;
+// Worker'a kopyalama zaman dilimlenir. Timer'la başlayan bir drain'in ilk dilimi SLICE_MS sürer;
+// kayıtlar yetişmiyorsa (drain bitmeden sonraki dilim gerekiyorsa) her yeni dilim SLICE_RAMP_MS kadar
+// uzar, en çok MAX_SLICE_MS'e kadar. Uygulamanın payını sınırlayan yük bütçesidir (`max_cpu_share`).
+const SLICE_MS = 0.3;
+const SLICE_RAMP_MS = 0.1;
+const MAX_SLICE_MS = 0.5;
+// Event loop turları uzun süren doygun bir uygulamada (turlar saniyede onlarca) drain turda bir kez
+// çalışabildiği için yetişemez; turu bölmek için kayıtlar hazır olduktan PUMP_AFTER_MS sonra hâlâ
+// bekliyorsa bir sonraki `enqueue` (bir istek bitti) mevcut callback'in hemen ardından, yani uygulamanın
+// callback'leri arasında, PUMP_SLICE_MS'lik bir dilim çalıştırır. İki dilim arası en az PUMP_GAP_MS.
+const PUMP_AFTER_MS = 2 * GRACE_MS;
+const PUMP_GAP_MS = 2;
+const PUMP_SLICE_MS = 0.25;
 
 const yield_loop = (): Promise<void> => new Promise(( resolve ) => { setImmediate(resolve); });
 
@@ -33,7 +54,7 @@ const unref = ( timer: unknown ): void => {
 
 const EMPTY_STATS: PipelineStats = {
 	captured: 0, held_bytes: 0, sent_records: 0, sent_batches: 0, rejected_records: 0,
-	dropped: { records: 0, text_bodies: 0, binary_bodies: 0 }, queued_records: 0, in_flight: 0, shed_level: 0, send_failures: 0, max_block_ms: 0,
+	dropped: { records: 0, text_bodies: 0, binary_bodies: 0 }, queued_records: 0, in_flight: 0, shed_level: 0, send_failures: 0, max_block_ms: 0, max_block_cpu_ms: 0,
 };
 
 /**
@@ -57,7 +78,9 @@ export class WorkerPipeline implements Pipeline {
 	private dead = false;
 	private level_cache: ShedLevel = 0;
 	private max_block_ms = 0;
-	private last_slice_end = 0;
+	private max_block_cpu_ms = 0;
+	private pump_scheduled = false;
+	private pump_end = 0;
 
 	constructor(
 		private readonly config: ResolvedConfig,
@@ -168,6 +191,20 @@ export class WorkerPipeline implements Pipeline {
 			if(!old.in_progress) this.pending_drops.records++;
 		}
 		this.schedule_post(GRACE_MS);
+		this.maybe_pump(rec.t_queued);
+	}
+
+	private maybe_pump( now: number ): void {
+		if(this.pump_scheduled || this.dead || now - this.pump_end < PUMP_GAP_MS) return;
+		const head = this.outbox.peek();
+		if(!head || now - head.t_queued < PUMP_AFTER_MS) return;
+		this.pump_scheduled = true;
+		queueMicrotask(() => {
+			this.pump_scheduled = false;
+			if(this.dead || this.status !== 'active') return;
+			this.copy_slice(PUMP_SLICE_MS, false);
+			this.pump_end = performance.now();
+		});
 	}
 
 	private schedule_post( delay_ms: number ): void {
@@ -189,36 +226,68 @@ export class WorkerPipeline implements Pipeline {
 		return next;
 	}
 
-	private slice_budget( now: number ): number {
-		return Math.min(MAX_SLICE_MS, Math.max(SLICE_MS, 0.8 * this.config.max_cpu_share * (now - this.last_slice_end)));
+	/** `slices`: bu drain'de biten dilim sayısı. */
+	private slice_budget( slices: number ): number {
+		return Math.min(SLICE_MS + SLICE_RAMP_MS * slices, MAX_SLICE_MS);
 	}
 
 	private async run_drain( force: boolean ): Promise<void> {
-		let slice_start = performance.now();
-		// Dilim süresi, event loop turunun uzunluğuyla orantılı büyür (CPU payı kadar); böylece
-		// yoğun bir uygulamada kopyalama, gelen kayıtların gerisinde kalmaz. En çok MAX_SLICE_MS.
-		let budget_ms = this.slice_budget(slice_start);
-		const end_slice = (): void => {
-			const now = performance.now();
-			this.max_block_ms = Math.max(this.max_block_ms, now - slice_start);
-			this.last_slice_end = now;
+		for(let slices = 0; ; slices++) {
+			const state = this.copy_slice(this.slice_budget(slices), force);
+			if(state === 'drained') return;
+			if(state === 'young') {
+				const head = this.outbox.peek();
+				if(head) this.schedule_post(GRACE_MS - (performance.now() - head.t_queued));
+				return;
+			}
+			// Event loop turu başına birkaç mesaj, ama asla uzun bir blokaj yok.
+			await yield_loop();
+		}
+	}
+
+	/**
+	 * Hazır kayıtları en çok `budget_ms` boyunca, mesajlar halinde worker'a kopyalar. `drained`: kuyruk
+	 * boşaldı (ya da worker öldü), `young`: kalanlar henüz bekleme süresini doldurmadı, `more`: hazır
+	 * kayıtlar kaldı, bütçe bitti.
+	 */
+	private copy_slice( budget_ms: number, force: boolean ): 'drained' | 'young' | 'more' {
+		const slice_start = performance.now();
+		const clock_start = run_clock();
+		// `max_block_ms` duvar saatiyle ölçülür (uygulamanın event loop'u, işletim sistemi thread'i
+		// çalıştırmasa da o kadar bekler); `max_block_cpu_ms` aynı dilimlerin thread CPU süresidir.
+		const finish = ( state: 'drained' | 'young' | 'more' ): typeof state => {
+			this.max_block_ms = Math.max(this.max_block_ms, performance.now() - slice_start);
+			this.max_block_cpu_ms = Math.max(this.max_block_cpu_ms, run_clock() - clock_start);
+			return state;
 		};
 
+		// Bu dilimde bir mesaj gitti: ilk mesaj bütçeye bakılmadan gider (ilerleme garantisi).
+		let posted = false;
+
 		for(;;) {
-			if(this.dead) return end_slice();
+			if(this.dead) return finish('drained');
 			const now = performance.now();
 			const recs: Rec[] = [];
 			let bytes = 0;
+			let deferred = false;
+			let estimate_ms = MESSAGE_MS_FIXED;
+			const left_ms = budget_ms - (now - slice_start);
 
 			for(let rec = this.outbox.peek(); rec; rec = this.outbox.peek()) {
 				if(!force && now - rec.t_queued < GRACE_MS) break;
 				if(recs.length >= MAX_RECS_PER_MESSAGE || (bytes > 0 && bytes + rec.size > MAX_BYTES_PER_MESSAGE)) break;
+				const cost_ms = MESSAGE_MS_PER_REC + (rec.size / 1024) * MESSAGE_MS_PER_KB;
+				if((posted || recs.length > 0) && estimate_ms + cost_ms > left_ms) {
+					deferred = true;
+					break;
+				}
 				this.outbox.shift();
 				this.hooks.on_dequeue(rec);
 				if(rec.superseded) continue;
 				prepare_for_transfer(rec, this.settings);
 				recs.push(rec);
 				bytes += rec.size;
+				estimate_ms += cost_ms;
 			}
 
 			const drops = this.pending_drops;
@@ -228,23 +297,13 @@ export class WorkerPipeline implements Pipeline {
 				this.post_recs(recs, has_drops ? drops : undefined);
 				if(has_drops) this.pending_drops = { records: 0, text_bodies: 0, binary_bodies: 0 };
 				this.budget.add_cpu(performance.now() - t0);
+				posted = true;
 			}
 
 			const head = this.outbox.peek();
-			if(!head) return end_slice();
-			if(!force && performance.now() - head.t_queued < GRACE_MS) {
-				end_slice();
-				this.schedule_post(GRACE_MS - (performance.now() - head.t_queued));
-				return;
-			}
-
-			// Event loop turu başına birkaç mesaj, ama asla uzun bir blokaj yok.
-			if(performance.now() - slice_start >= budget_ms) {
-				end_slice();
-				await yield_loop();
-				slice_start = performance.now();
-				budget_ms = this.slice_budget(slice_start);
-			}
+			if(!head) return finish('drained');
+			if(!force && performance.now() - head.t_queued < GRACE_MS) return finish('young');
+			if(deferred || performance.now() - slice_start >= budget_ms) return finish('more');
 		}
 	}
 
@@ -319,6 +378,7 @@ export class WorkerPipeline implements Pipeline {
 			},
 			shed_level: this.level_cache,
 			max_block_ms: this.max_block_ms,
+			max_block_cpu_ms: this.max_block_cpu_ms,
 		};
 	}
 }

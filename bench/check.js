@@ -57,6 +57,17 @@ console.log('| Scenario | Check | Measured | SPEC target | Enforced limit | Resu
 console.log('|---|---|--:|--:|--:|---|');
 console.log(rows.join('\n'));
 
+// Bilgi (kapıya girmez): aynı dilimlerin thread CPU süresi. Duvar saatiyle arasındaki fark, işletim
+// sisteminin thread'i çalıştırmadığı ya da GC'nin aldığı süredir.
+const cpu_rows = [...agg].filter(([key, r]) => key.endsWith('|sdk') && r.sdk_max_block_cpu_ms !== undefined)
+	.map(([, r]) => `| ${r.scenario} | ${r.sdk_max_block_ms.toFixed(2)} ms | ${r.sdk_max_block_cpu_ms.toFixed(2)} ms |`);
+if(cpu_rows.length) {
+	console.log('\nSDK block, informational (the gate uses the wall-clock column):\n');
+	console.log('| Scenario | Wall clock | Thread CPU |');
+	console.log('|---|--:|--:|');
+	console.log(cpu_rows.join('\n'));
+}
+
 if(gaps.length) console.log(`\nKnown gaps against the SPEC targets:\n${gaps.map(( g ) => `- ${g}`).join('\n')}`);
 if(failures.length) {
 	console.error(`\nFAILED:\n${failures.map(( f ) => `- ${f}`).join('\n')}`);

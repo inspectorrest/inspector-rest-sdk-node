@@ -50,7 +50,7 @@ const noop_inspector = (): Inspector => ({
 	stats: () => ({
 		state: 'disabled', captured: 0, sent_records: 0, sent_batches: 0, rejected_records: 0,
 		dropped: { records: 0, text_bodies: 0, binary_bodies: 0 }, held_bytes: 0, queued_records: 0,
-		pending_requests: 0, in_flight: 0, shed_level: 0, send_failures: 0, max_block_ms: 0,
+		pending_requests: 0, in_flight: 0, shed_level: 0, send_failures: 0, max_block_ms: 0, max_block_cpu_ms: 0,
 	} satisfies InspectorStats),
 });
 

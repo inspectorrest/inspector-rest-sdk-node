@@ -158,8 +158,10 @@ export interface InspectorStats {
 	in_flight: number;
 	shed_level: 0 | 1 | 2 | 3;
 	send_failures: number;
-	/** Longest synchronous stretch (ms) the SDK ran on the application's thread (serialization / copy slices). */
+	/** Longest synchronous stretch (ms, wall clock) the SDK ran on the application's thread (serialization / copy slices). */
 	max_block_ms: number;
+	/** Longest thread CPU time (ms) of those stretches: what the SDK computed, without time the OS gave to other threads. Equals `max_block_ms` where the runtime has no thread CPU clock. */
+	max_block_cpu_ms: number;
 }
 
 export interface Inspector extends Observer {
