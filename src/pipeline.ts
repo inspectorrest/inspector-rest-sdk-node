@@ -15,23 +15,23 @@ export interface PipelineStats {
 	in_flight: number;
 	shed_level: ShedLevel;
 	send_failures: number;
-	/** SDK'nın uygulamanın thread'inde çalıştığı en uzun senkron süre (ms, duvar saati). */
+	/** Longest synchronous stretch the SDK ran on the application's thread (ms, wall clock). */
 	max_block_ms: number;
-	/** Aynı süreler arasında thread CPU süresi en uzun olan (ms); `process.threadCpuUsage` yoksa `max_block_ms` ile aynı ölçüdür. */
+	/** The longest thread CPU time among the same stretches (ms); the same measure as `max_block_ms` without `process.threadCpuUsage`. */
 	max_block_cpu_ms: number;
 }
 
 /**
- * Bir istek sonuçlandıktan sonraki her şey: kuyruğa alma, batch'leme, serileştirme, sıkıştırma ve
- * gönderme. Thread içinde (`Transport`) ve worker thread'de (`WorkerPipeline`) uygulanır.
+ * Everything after a request settles: queueing, batching, serialization, compression and
+ * sending. Implemented in-thread (`Transport`) and on a worker thread (`WorkerPipeline`).
  */
 export interface Pipeline {
 	readonly status: Status;
 	enqueue( rec: Rec ): void;
-	/** Sonuçlanan kayda uygulanacak shed seviyesi (0..3). */
+	/** Shed level to apply to a settled record (0..3). */
 	level(): ShedLevel;
 	note_dropped( d: Partial<IngestDropped> ): void;
-	/** Kuyruktaki bir kaydın boyutu değişti (geç gelen olaylar). */
+	/** The size of a queued record changed (late events). */
 	adjust_queued( delta: number ): void;
 	held_bytes(): number;
 	has_work(): boolean;

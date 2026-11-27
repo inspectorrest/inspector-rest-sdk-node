@@ -1,6 +1,6 @@
-// Process kapanırken flush: `beforeExit` (event loop boşaldığında) ve SIGTERM / SIGINT.
-// Sinyal dinleyicisi Node'un varsayılan "sonlandır" davranışını bastırır; bu yüzden flush
-// sonrası başka dinleyici kayıtlı değilse sinyal yeniden gönderilir.
+// Flush when the process exits: `beforeExit` (the event loop is empty) and SIGTERM / SIGINT.
+// A signal listener suppresses Node's default "terminate" behavior, so after the flush the
+// signal is re-raised unless another listener is registered.
 type Proc = {
 	on?: ( event: string, listener: ( ...args: never[] ) => void ) => unknown;
 	removeListener?: ( event: string, listener: ( ...args: never[] ) => void ) => unknown;

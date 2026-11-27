@@ -6,8 +6,8 @@ import {
 	find_caller_file, find_package_root, read_git_commit, read_lockfile_commit, read_package_name, resolve_runtime_identity,
 } from '../src/runtime_identity';
 
-// Fixture'lar geçici dizinlerde oluşturulur (test/ altındaki bir `.git` klasörü iç içe bir
-// repository sanılırdı).
+// Fixtures are created in temporary directories (a `.git` folder under test/ would be taken for a
+// nested repository).
 const make_tmp = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'inspector-sdk-identity-'));
 const write = ( root: string, rel: string, content: string ): void => {
 	const file = path.join(root, rel);

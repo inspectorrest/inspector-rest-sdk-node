@@ -1,9 +1,9 @@
-// Yük bütçesi. Yakalama SDK'nın alabileceğinden fazlasına mal olacağında (ana thread'de
-// serileştirmeye harcanan süre, saniyede gönderilen bayt) ya da kuyruk dolduğunda SDK,
-// uygulamayı yavaşlatmak yerine işi şu sırayla bırakır (shed):
-//   seviye 1: binary gövdeler, seviye 2: metin gövdeler, seviye 3: bütün kayıtlar.
-// Sinyaller tembel örneklenir (timer yok): bir önceki örnekten en az WINDOW_MS sonra gelen
-// her çağrı bir pencereyi kapatır.
+// Load budget. When capturing would cost more than the SDK may take (main-thread time spent
+// serializing, bytes sent per second) or the queue fills up, the SDK sheds work in this order
+// instead of slowing the application down:
+//   level 1: binary bodies, level 2: text bodies, level 3: whole records.
+// Signals are sampled lazily (no timer): every call that comes at least WINDOW_MS after the
+// previous sample closes a window.
 
 export type ShedLevel = 0 | 1 | 2 | 3;
 
@@ -30,24 +30,24 @@ export class LoadBudget {
 		this.window_start = now;
 	}
 
-	/** SDK serileştirmesine harcanan ana thread milisaniyesi. */
+	/** Main-thread milliseconds spent on SDK serialization. */
 	add_cpu( ms: number ): void {
 		this.cpu_ms += ms;
 	}
 
-	/** Ağa verilen sıkıştırılmış bayt. */
+	/** Compressed bytes handed to the network. */
 	add_wire_bytes( bytes: number ): void {
 		this.wire_bytes += bytes;
 	}
 
-	/** Mevcut shed seviyesi; `fill` tutulan bayt / kuyruk sınırı (0..1). */
+	/** Current shed level; `fill` is held bytes / queue bound (0..1). */
 	level( now: number, fill: number ): ShedLevel {
 		const elapsed = now - this.window_start;
 		if(elapsed >= WINDOW_MS) {
 			const share = this.cpu_ms / elapsed;
 			const rate = (this.wire_bytes * 1000) / elapsed;
-			// Yalnızca iki pencere süren yük sayılır (soğuk başlangıç ya da tek bir patlama
-			// hiçbir şeyi bırakmaz); sakin bir pencere onu hemen bitirir.
+			// Only load lasting two windows counts (a cold start or a single burst
+			// sheds nothing); a calm window ends it right away.
 			this.cpu_share = Math.min(share, this.last_share);
 			this.byte_rate = Math.min(rate, this.last_rate);
 			this.last_share = share;
@@ -57,9 +57,9 @@ export class LoadBudget {
 			this.window_start = now;
 		}
 
-		// Dolan kuyruk gövdeleri bırakır (seviye 1-2) ama bütün kayıtları asla: bayt sınırına
-		// ulaşılınca kuyruğun kendisi en eski kayıtları atar. Kayıtlar yalnızca CPU ya da bant
-		// genişliği bütçesi aşıldığında seviye 3 ile bırakılır.
+		// A full queue sheds bodies (levels 1-2) but never whole records: when the byte bound is
+		// reached the queue itself drops the oldest records. Records are shed with level 3 only when
+		// the CPU or bandwidth budget is exceeded.
 		const pressure = Math.max(
 			this.cpu_share / this.settings.max_cpu_share,
 			this.byte_rate / this.settings.max_bytes_per_second,

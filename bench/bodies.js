@@ -1,5 +1,5 @@
 'use strict';
-// Sabit boyutta (bayt) gerçekçi JSON gövde üretir.
+// Builds a realistic JSON body of a fixed size (bytes).
 const make_body = ( bytes ) => {
 	const items = [];
 	let i = 0;
@@ -15,7 +15,7 @@ const make_body = ( bytes ) => {
 	});
 	let size = JSON.stringify({ data: items, pad: '' }).length;
 	while(size < bytes - 300) {
-		// Uzaktayken blok blok, sona yaklaşınca teker teker ekle (hedefi aşmamak için).
+		// Add whole blocks while far away, single items near the end (so the target is not exceeded).
 		const step = bytes - size > 20_000 ? 50 : 1;
 		for(let k = 0; k < step; k++) { const it = item(i++); items.push(it); size += JSON.stringify(it).length + 1; }
 	}

@@ -105,7 +105,7 @@ describe('thread selection', () => {
 		inspector.on_request({ request_id: 't1', method: 'GET', url: 'https://x.test/', headers: {} });
 		inspector.on_settled({ request_id: 't1', outcome: 'ok', duration_ms: 1 });
 		await inspector.flush();
-		// Yalnızca thread içi pipeline kendi serileştirme dilimlerini ölçer.
+		// Only the in-thread pipeline measures its own serialization slices.
 		expect(inspector.stats().max_block_ms).toBeGreaterThan(0);
 	});
 

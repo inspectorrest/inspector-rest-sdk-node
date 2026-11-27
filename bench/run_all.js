@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 'use strict';
-// Orkestratör: hedef + ingest sunucularını ayrı process olarak başlatır, her (senaryo, mod)
-// için load.js'i YENİ bir process'te çalıştırır, sonuçları results/latest.json'a yazar.
+// Orchestrator: starts the target and ingest servers as separate processes, runs load.js in a
+// NEW process for every (scenario, mode) and writes the results to results/latest.json.
 //
-//   node run_all.js                     # tüm senaryolar (~6-8 dk)
-//   node run_all.js --only main,ceiling # gruplar: main, ceiling, post, error, outage
-//   node run_all.js --quick             # istek sayıları /10 (duman testi)
-//   node run_all.js --reps 2            # her koşuyu 2 kez (report.js medyan alır)
-//   SDK_PATH=/yol/yeni-sdk node run_all.js
+//   node run_all.js                     # every scenario (~6-8 min)
+//   node run_all.js --only main,ceiling # groups: main, ceiling, post, error, outage
+//   node run_all.js --quick             # request counts /10 (smoke test)
+//   node run_all.js --reps 2            # every run twice (report.js takes the median)
+//   SDK_PATH=/path/to/new-sdk node run_all.js
 const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,7 +27,7 @@ const { values: args } = parseArgs({
 
 const TARGET_PORT = 19001;
 const INGEST_PORT = 19002;
-const DEAD_PORT = 19999; // outage senaryosunda SDK'nın gönderdiği, dinlenmeyen port
+const DEAD_PORT = 19999; // port nobody listens on, where the SDK sends in the outage scenario
 const DIR = __dirname;
 const RESULTS = path.join(DIR, 'results');
 fs.mkdirSync(RESULTS, { recursive: true });
@@ -44,7 +44,7 @@ for(const size of ['small', 'medium', 'large']) {
 		});
 	}
 }
-// Gönderim tavanı: küçük gövde, yüksek eşzamanlılık, en yüksek hız; ingest gecikmesi değişken.
+// Sending ceiling: small body, high concurrency, highest rate; variable ingest delay.
 scenarios.push({ group: 'ceiling', name: 'ceiling_small_d0', size: 'small', c: 500, n: 60000, modes: ['baseline', 'sdk'], ingest_delay_ms: 0 });
 scenarios.push({ group: 'ceiling', name: 'ceiling_small_d50', size: 'small', c: 500, n: 60000, modes: ['sdk'], ingest_delay_ms: 50 });
 scenarios.push({ group: 'ceiling', name: 'ceiling_small_d200', size: 'small', c: 500, n: 60000, modes: ['sdk'], ingest_delay_ms: 200 });
@@ -54,7 +54,7 @@ scenarios.push({ group: 'error', name: 'http500_small', size: 'err', c: 50, n: 2
 scenarios.push({ group: 'outage', name: 'outage_medium', size: 'medium', c: 50, n: 8000, modes: ['sdk'], sdk_port: DEAD_PORT });
 scenarios.push({ group: 'outage', name: 'outage_large', size: 'large', c: 50, n: 2500, modes: ['sdk'], sdk_port: DEAD_PORT });
 
-// `--profile ci`: GitHub Actions için indirgenmiş küme (3 tekrarla yaklaşık 3 dakika).
+// `--profile ci`: reduced set used by `npm run bench` and the GitHub Actions workflow (about 3 minutes with 3 repetitions).
 if(args.profile === 'ci') {
 	const keep = new Map([
 		['small_c50', 15000], ['medium_c50', 3000], ['large_c50', 500], ['post100kb_small', 3000],

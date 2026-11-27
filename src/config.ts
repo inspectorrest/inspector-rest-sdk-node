@@ -83,7 +83,7 @@ export const resolve_config = ( input: InspectorConfig ): ResolvedConfig => {
 	};
 };
 
-// ---- host / path filtreleri --------------------------------------------------------------
+// ---- host / path filters ------------------------------------------------------------------
 
 const pattern_to_regexp = ( pattern: string ): RegExp => new RegExp(`^${pattern.split('*').map(( part ) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i');
 
@@ -91,7 +91,7 @@ export interface UrlFilter {
 	test( url: string ): boolean;
 }
 
-/** Bir http(s) URL'nin host ve path'i; `URL` ayırmadan. */
+/** Host and path of an http(s) URL, without allocating a `URL`. */
 export const split_url = ( url: string ): { host: string; path: string } => {
 	const scheme = url.indexOf('://');
 	const start = scheme === -1 ? 0 : scheme + 3;
@@ -114,7 +114,7 @@ export const split_url = ( url: string ): { host: string; path: string } => {
 	return { host: host.toLowerCase(), path: url.slice(end, path_end) || '/' };
 };
 
-/** Filtre yapılandırılmamışsa undefined döner (sıcak yol bu durumda URL ayrıştırmasını atlar). */
+/** Returns undefined when no filter is configured (the hot path then skips URL parsing). */
 export const create_url_filter = ( config: ResolvedConfig ): UrlFilter | undefined => {
 	const compile = ( patterns: string[] ) => patterns.map(pattern_to_regexp);
 	const include_hosts = compile(config.include_hosts);

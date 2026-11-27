@@ -1,6 +1,6 @@
 import type { Observer } from '../../src/types';
 
-/** Bir isteğin olaylarını retry'lı bir motorun (reverse-client) yaptığı gibi yayar. */
+/** Emits the events of one request the way an engine with retries (reverse-client) does. */
 export const run_request = ( o: Observer, id: string, extra: { labels?: Record<string, string>; attempts?: number; fail?: boolean; body?: string } = {} ): void => {
 	const attempts = extra.attempts ?? 1;
 	const labels = extra.labels;

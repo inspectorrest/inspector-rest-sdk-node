@@ -1,9 +1,9 @@
 'use strict';
-// SDK'yı bilen TEK yer. load.js / run_all.js bilmez.
+// The ONLY place that knows the SDK. load.js / run_all.js do not.
 //
-//   SDK_PATH=/path/to/sdk-checkout node run_all.js      # varsayılan: bench/'i içeren repository
+//   SDK_PATH=/path/to/sdk-checkout node run_all.js      # default: the repository containing bench/
 //
-// setup(mode, { axios_instance, server_url, overrides }) -> null (baseline) veya
+// setup(mode, { axios_instance, server_url, overrides }) -> null (baseline) or
 //   { flush(): Promise, close(): Promise, stats(): object, inspector }
 const path = require('node:path');
 
@@ -11,8 +11,8 @@ const SDK_PATH = process.env.SDK_PATH || path.resolve(__dirname, '..');
 
 const MODES = ['baseline', 'sdk', 'sdk_no_body', 'sdk_trunc'];
 
-// Gerçekçi bir kullanıcı label kümesi (runtime identity `server_host`, `app_package`, `app_commit` ekler).
-// BENCH_LABELS=0 bunu kapatır.
+// A realistic set of user labels (runtime identity adds `server_host`, `app_package`, `app_commit`).
+// BENCH_LABELS=0 turns it off.
 const USER_LABELS = process.env.BENCH_LABELS === '0'
 	? undefined
 	: { env: 'production', region: 'eu-west-1', release: '2026.10.1' };
@@ -22,7 +22,7 @@ const load_sdk = () => ({
 	instrument_axios: require(path.join(SDK_PATH, 'dist/src/adapters/axios.js')),
 });
 
-// BENCH_SDK_CONFIG='{"worker_thread":false}' ek SDK seçeneklerini birleştirir (deneyler).
+// BENCH_SDK_CONFIG='{"worker_thread":false}' merges extra SDK options (experiments).
 const EXTRA = process.env.BENCH_SDK_CONFIG ? JSON.parse(process.env.BENCH_SDK_CONFIG) : {};
 
 const sdk_config = ( mode, server_url, overrides = {} ) => {

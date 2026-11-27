@@ -1,5 +1,5 @@
-// exit.test.ts'in alt süreci: iki istek kaydeder, sonra ya süreci bitirir
-// (beforeExit flush) ya da bir sinyal bekler (SIGTERM flush).
+// Child process of exit.test.ts: records two requests, then either ends the process
+// (beforeExit flush) or waits for a signal (SIGTERM flush).
 const { create_inspector } = require('../../dist/src');
 
 const [url, mode, worker] = process.argv.slice(2);

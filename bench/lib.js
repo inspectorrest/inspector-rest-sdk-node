@@ -1,12 +1,12 @@
 'use strict';
-// report.js ve check.js'in ortak yardımcıları: tekrarların medyanı, baseline eşleştirme.
+// Shared helpers of report.js and check.js: median of the repetitions, baseline matching.
 
 const median = ( arr ) => {
 	const s = arr.filter(( x ) => typeof x === 'number' && !Number.isNaN(x)).sort(( a, b ) => a - b);
 	return s.length ? s[Math.floor(s.length / 2)] : undefined;
 };
 
-// (senaryo, mod) başına tekrarların medyanı
+// median of the repetitions per (scenario, mode)
 const aggregate = ( data ) => {
 	const grouped = new Map();
 	for(const r of data.runs) {
@@ -24,7 +24,7 @@ const aggregate = ( data ) => {
 	return agg;
 };
 
-// Yavaş ingest senaryolarının baseline'ı, gecikmesiz (`_d0`) aynı senaryodur.
+// The baseline of a slow-ingest scenario is the same scenario without delay (`_d0`).
 const baseline_for = ( agg, scenario ) => agg.get(`${scenario}|baseline`) || agg.get(`${scenario.replace(/_d\d+$/, '_d0')}|baseline`);
 
 module.exports = { median, aggregate, baseline_for };

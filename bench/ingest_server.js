@@ -1,11 +1,11 @@
 'use strict';
-// Sahte ingest sunucusu (ayrı process). POST /api/ingest kabul eder, zstd / gzip çözer,
-// kayıtları sayar ve 200 döner.
-//   GET  /__stats               -> sayaçlar
-//   POST /__reset               -> sayaçları sıfırla
-//   POST /__config?delay_ms=N   -> her ingest yanıtını N ms geciktir (yavaş uzak sunucu)
-// Kayıtlar JSON.parse yerine `{"request_id":"` önekiyle sayılır; böylece bu
-// process asla darboğaz olmaz; `--strict` JSON.parse'a (doğrulama) geçer.
+// Fake ingest server (separate process). Accepts POST /api/ingest, decodes zstd / gzip,
+// counts the records and answers 200.
+//   GET  /__stats               -> counters
+//   POST /__reset               -> reset the counters
+//   POST /__config?delay_ms=N   -> delay every ingest response by N ms (slow remote server)
+// Records are counted by their `{"request_id":"` prefix instead of JSON.parse, so this
+// process is never the bottleneck; `--strict` switches to JSON.parse (validation).
 const http = require('node:http');
 const zlib = require('node:zlib');
 

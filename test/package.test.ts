@@ -30,7 +30,7 @@ describe('built package', () => {
 		expect(out.observer).toEqual(['on_body', 'on_error', 'on_request', 'on_response', 'on_retry', 'on_settled']);
 		expect(out.forwarded).toEqual(['r', 'p', 'b', 't', 'e', 's']);
 		expect(out.schema).toEqual(expect.arrayContaining(['ingest_schema', 'INGEST_PATH', 'WIRE_VERSION', 'KEY_HEADER']));
-		expect(out.schema_id).toBe('https://inspector.rest/schemas/ingest.schema.json');
+		expect(out.schema_id).toBe('https://docs.inspector.rest/schemas/ingest.schema.json');
 	});
 
 	it('the schema entry loads nothing but the schema (no SDK code, no dependencies)', () => {

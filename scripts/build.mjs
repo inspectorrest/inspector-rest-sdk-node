@@ -1,4 +1,4 @@
-// `dist/` çıktısını üretir (CommonJS; JSON şeması `dist/schema/` altına kopyalanır).
+// Builds `dist/` (CommonJS; the JSON schema is copied to `dist/schema/`).
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";

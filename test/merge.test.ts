@@ -96,7 +96,7 @@ describe.each(MODES)('record merging ($name)', ({ worker_thread }) => {
 		const count = h.ingest.records().length;
 		expect(count).toBeGreaterThan(120);
 		expect(count).toBeLessThan(280);
-		// Örneklenen bir istek ya tamamen kaydedilir ya da hiç kaydedilmez.
+		// A sampled request is recorded either completely or not at all.
 		expect(h.ingest.records().every(( r ) => r.attempts.length === 1 && r.outcome === 'ok')).toBe(true);
 	});
 

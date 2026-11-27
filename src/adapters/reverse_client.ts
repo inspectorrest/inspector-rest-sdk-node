@@ -1,8 +1,8 @@
 import type { Observer } from '../types';
 
-// `@sqaft-reverse/client`'ın `observer` seçeneği için köprü: motorun yaşam döngüsü
-// olaylarını (`on_request`, `on_response`, `on_body`, `on_retry`, `on_error`, `on_settled`)
-// inspector'a iletir. Inspector'ın ömrü (`flush` / `close`) çağırana aittir.
+// Bridge for the `observer` option of `@sqaft-reverse/client`: forwards the engine's lifecycle
+// events (`on_request`, `on_response`, `on_body`, `on_retry`, `on_error`, `on_settled`) to the
+// inspector. The inspector's lifetime (`flush` / `close`) belongs to the caller.
 //
 //   const inspector = create_inspector({ server_key });
 //   create_client({ observer: create_reverse_client_observer(inspector) });

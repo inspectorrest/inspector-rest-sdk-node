@@ -42,7 +42,7 @@ describe('LoadBudget', () => {
 			return budget.level(now, 0);
 		};
 		expect(level_at_share(0.05)).toBe(0);
-		// Tek bir patlama sayılmaz: bir seviye için eşiğin üstünde art arda iki pencere gerekir.
+		// A single burst does not count: a level needs two consecutive windows above the threshold.
 		expect(level_at_share(0.5)).toBe(0);
 		expect(level_at_share(0.05)).toBe(0);
 		level_at_share(0.08);
@@ -51,7 +51,7 @@ describe('LoadBudget', () => {
 		expect(level_at_share(0.12)).toBe(2);
 		level_at_share(0.2);
 		expect(level_at_share(0.2)).toBe(3);
-		// Sakin bir pencere shedding'i bitirir (histerezisle, çağrı başına bir seviye).
+		// A calm window ends shedding (with hysteresis, one level per call).
 		expect(level_at_share(0)).toBe(0);
 	});
 

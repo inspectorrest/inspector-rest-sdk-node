@@ -1,6 +1,6 @@
 import type { IngestError } from './schema';
 
-/** HTTP durum yanıtını (4xx/5xx) tanımlayan hata. PHP SDK'daki ile aynı ad. */
+/** Error describing an HTTP status response (4xx/5xx). Same name as in the PHP SDK. */
 export class HttpError extends Error {
 	readonly status: number;
 	readonly status_text: string;
@@ -14,8 +14,8 @@ export class HttpError extends Error {
 }
 
 /**
- * Stack trace yakalamadan bir `HttpError` oluşturur (hiç fırlatılmaz, yakalamak kaydın
- * geri kalanından daha pahalıdır).
+ * Creates an `HttpError` without capturing a stack trace (it is never thrown, and capturing costs
+ * more than the rest of the record).
  */
 export const http_error = ( status: number, status_text = '' ): HttpError => {
 	const limit = Error.stackTraceLimit;
@@ -64,5 +64,5 @@ const serialize = ( err: unknown, depth: number, seen: Set<unknown> ): IngestErr
 	return out;
 };
 
-/** Fırlatılan herhangi bir değerin düz nesne hali; `cause` zinciri ve `AggregateError` üyeleri dahil. */
+/** Plain-object form of any thrown value, including the `cause` chain and `AggregateError` members. */
 export const serialize_error = ( err: unknown ): IngestError | null => serialize(err, 0, new Set());

@@ -144,13 +144,13 @@ describe.each(MODES)('transport ($name)', ({ worker_thread }) => {
 		await inspector.flush();
 		await wait_for(() => inspector.stats().state === 'quota_exceeded');
 
-		// Duraklatılmışken hiçbir şey kaydedilmez ya da serileştirilmez.
+		// While paused nothing is recorded or serialized.
 		const captured = inspector.stats().captured;
 		for(let i = 0; i < 20; i++) run_request(inspector, `paused${i}`);
 		expect(inspector.stats().captured).toBe(captured);
 		expect(inspector.stats().queued_records).toBe(0);
 
-		// Probe boş bir batch'tir; sunucu bir süre daha 429 der.
+		// The probe is an empty batch; the server keeps answering 429 for a while.
 		await wait_for(() => h.ingest.rejected.some(( r ) => r.batch.envelope.records.length === 0), 5000);
 		expect(h.ingest.records()).toHaveLength(0);
 
@@ -287,7 +287,7 @@ describe('byte-bounded queue', () => {
 	it('drops the oldest records beyond max_queue_bytes and reports the count with the next batch', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const inspector = h.make({ max_queue_bytes: 256 * 1024, failure_threshold: 1, circuit_open_ms: 60_000, flush_interval_ms: 60_000 });
-		// Sunucuya ulaşılamıyor: hiçbir şey çıkmaz, her şey kuyrukta birikir.
+		// The server is unreachable: nothing goes out, everything piles up in the queue.
 		let down = true;
 		h.ingest.responder = () => (down ? { destroy: true } : undefined);
 		const body = 'q'.repeat(1000);
@@ -301,7 +301,7 @@ describe('byte-bounded queue', () => {
 		await inspector.close();
 		const reported = h.ingest.batches.reduce(( n, b ) => n + b.envelope.dropped.records, 0);
 		expect(reported).toBe(dropped);
-		// En yeni kayıtlar hayatta kalır.
+		// The newest records survive.
 		expect(h.ingest.records().map(( r ) => r.request_id)).toContain('o999');
 		expect(h.ingest.records().map(( r ) => r.request_id)).not.toContain('o0');
 		expect(h.ingest.records().length + dropped).toBe(1000);

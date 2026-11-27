@@ -5,13 +5,13 @@ import { create_serialize_settings } from '../src/settings';
 import { WorkerPipeline } from '../src/worker_pipeline';
 import type { ToWorker } from '../src/worker_protocol';
 
-// Gerçek worker thread olmadan: ana thread'in kopyalama davranışı (ne zaman, kaç kayıtlık mesajlarla).
+// Without a real worker thread: the main thread's copy behavior (when, with how many records per message).
 const make = () => {
 	const posted: ToWorker[] = [];
 	class FakeWorker {
-		on(): void { /* dinleyici yok */ }
-		unref(): void { /* yok */ }
-		ref(): void { /* yok */ }
+		on(): void { /* no listeners */ }
+		unref(): void { /* none */ }
+		ref(): void { /* none */ }
 		postMessage( message: ToWorker ): void { posted.push(message); }
 		terminate(): Promise<number> { return Promise.resolve(0); }
 	}
@@ -38,7 +38,7 @@ const make = () => {
 
 const busy_wait = ( ms: number ): void => {
 	const start = performance.now();
-	while(performance.now() - start < ms) { /* event loop'u tut */ }
+	while(performance.now() - start < ms) { /* hold the event loop */ }
 };
 
 describe('WorkerPipeline copy slices', () => {
@@ -64,7 +64,7 @@ describe('WorkerPipeline copy slices', () => {
 	it('copies records that waited too long between the application callbacks, without the timer', async () => {
 		const { pipeline, rec, copied } = make();
 		for(let i = 0; i < 5; i++) pipeline.enqueue(rec(`old${i}`));
-		// Uygulama event loop'u uzun süre meşgul tutar: timer çalışamaz.
+		// The application keeps the event loop busy for a long time: the timer cannot run.
 		busy_wait(45);
 		pipeline.enqueue(rec('new'));
 		expect(copied()).toEqual([]);

@@ -6,7 +6,7 @@ export type Codec = 'zstd' | 'gzip' | 'none';
 
 export interface Compressor {
 	codec: Codec;
-	/** Tek bir birimi sıkıştırır. Ayrı ayrı sıkıştırılan birimler geçerli bir birleşik akış oluşturur (zstd frame'leri, gzip üyeleri). */
+	/** Compresses one unit. Units compressed separately form a valid concatenated stream (zstd frames, gzip members). */
 	compress( input: Uint8Array ): Promise<Uint8Array>;
 }
 
@@ -46,7 +46,7 @@ const web_gzip_compressor = (): Compressor | undefined => {
 
 export const none_compressor: Compressor = { codec: 'none', compress: ( input ) => Promise.resolve(input) };
 
-/** Runtime'da varsa zstd, yoksa gzip (Node zlib, sonra web `CompressionStream`), o da yoksa sıkıştırma yok. */
+/** zstd when the runtime has it, else gzip (Node zlib, then web `CompressionStream`), else no compression. */
 export const select_compressor = ( preference: CompressionPreference = 'auto' ): Compressor => {
 	if(preference === 'none') return none_compressor;
 	if(zlib) {

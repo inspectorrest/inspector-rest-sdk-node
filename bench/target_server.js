@@ -1,6 +1,6 @@
 'use strict';
-// Hedef sunucu: gecikmesiz, sabit boyutta JSON döner. Birden fazla worker (cluster) ile
-// çalışır ki istemci (ölçülen process) darboğaz olsun, sunucu değil.
+// Target server: answers a fixed-size JSON body without delay. Runs with several workers
+// (cluster) so that the client (the measured process) is the bottleneck, not the server.
 //   GET|POST /small (~1 KB) | /medium (~100 KB) | /large (~1 MB) | /err (500, ~1 KB)
 const cluster = require('node:cluster');
 const http = require('node:http');

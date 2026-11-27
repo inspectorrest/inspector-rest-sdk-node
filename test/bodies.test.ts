@@ -120,7 +120,7 @@ describe.each(MODES)('bodies ($name)', ({ worker_thread }) => {
 });
 
 describe('redaction', () => {
-	// `redact_hook` ana thread'e ihtiyaç duyar; bu yüzden bunlar thread içinde çalışır.
+	// `redact_hook` needs the main thread, so these run in-thread.
 	const h = use_harness({ worker_thread: false });
 
 	it('redacts header values, body fields and query parameters when configured', async () => {

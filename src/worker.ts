@@ -1,5 +1,5 @@
-// Worker thread girişi: batch'leme, serileştirme, sıkıştırma ve göndermeyi (`Transport`) üstlenir;
-// ana thread'deki `WorkerPipeline` ona biten kayıtları verir.
+// Worker thread entry: takes over batching, serialization, compression and sending (`Transport`);
+// the `WorkerPipeline` on the main thread hands it the finished records.
 import { parentPort } from 'node:worker_threads';
 import { create_serialize_settings } from './settings';
 import { Transport } from './transport';
@@ -10,7 +10,7 @@ if(!port) throw new Error('worker.ts must run in a worker thread');
 
 const send = ( message: FromWorker ): void => port.postMessage(message);
 
-// Uyarıları ana thread yazdırır.
+// The main thread prints the warnings.
 console.warn = ( ...args: unknown[] ): void => send({ t: 'warn', message: args.map(String).join(' ') });
 
 let transport: Transport | undefined;
@@ -20,16 +20,16 @@ let state_timer: ReturnType<typeof setInterval> | undefined;
 let last_json = '';
 let last_key = '';
 
-// Durum ana thread'in event loop'unda ayrıştırılır; bu yüzden gereksiz gönderilmez. `key_only`:
-// yalnızca durum, shed seviyesi ya da `busy` değiştiyse gider (kayıt mesajları sıktır; sayaçları
-// aralık taşır).
+// The status is parsed on the main thread's event loop, so it is not sent needlessly. `key_only`:
+// it goes only when the state, the shed level or `busy` changed (record messages are frequent; the
+// interval carries the counters).
 const post_state = ( key_only = false ): void => {
 	if(!transport) return;
 	const stats = transport.stats();
 	const state = { status: transport.status, level: stats.shed_level, busy: transport.has_work(), stats };
 	const key = `${state.status}|${state.level}|${state.busy}`;
 	if(key_only && key === last_key) return;
-	// Değişmeyen durum yeniden gönderilmez (aralık yalnızca bir şey hareket ederken önemlidir).
+	// An unchanged status is not sent again (the interval only matters while something moves).
 	const json = JSON.stringify([state.status, state.level, state.busy, stats.sent_records, stats.queued_records, stats.in_flight, stats.dropped]);
 	if(json === last_json) return;
 	last_json = json;

@@ -4,10 +4,10 @@ import { wire_error } from './serialize';
 import type { SerializeSettings } from './serialize';
 import type { HeadersLike, RawBody } from './types';
 
-// Başka bir thread'e verilen kayıt structured clone algoritmasıyla kopyalanır. Onu atlatamayan
-// değerler (Error nesneleri, `Headers`, stream'ler, `URLSearchParams`, fonksiyon içeren retry
-// policy'leri) önce dönüştürülür; gerisi referansla verilir ve
-// runtime tarafından kopyalanır.
+// A record handed to another thread is copied with the structured clone algorithm. Values it
+// cannot carry (Error objects, `Headers`, streams, `URLSearchParams`, retry policies containing
+// functions) are converted first; the rest is passed by reference and
+// copied by the runtime.
 
 const sanitize_policy = ( policy: unknown ): unknown => {
 	if(policy === null || policy === undefined || typeof policy === 'string' || typeof policy === 'number' || typeof policy === 'boolean') return policy;
@@ -21,7 +21,7 @@ const sanitize_policy = ( policy: unknown ): unknown => {
 const transferable_headers = ( headers: HeadersLike ): HeadersLike => {
 	if(!headers || typeof headers !== 'object') return undefined;
 	const h = headers as { entries?: () => Iterable<[string, string]> };
-	// `Headers` girdilerini içeride tutar (kendi property'si yok) ve klonlanamaz.
+	// `Headers` keeps its entries internally (no own properties) and cannot be cloned.
 	if(typeof h.entries === 'function' && Object.keys(headers).length === 0) return Object.fromEntries(h.entries());
 	return headers;
 };
@@ -31,7 +31,7 @@ const transferable_body = ( raw: RawBody, headers: HeadersLike ): RawBody => {
 
 	const bytes = as_bytes(raw);
 	if(bytes) {
-		// Büyük (havuzlanmış) bir buffer üzerindeki küçük bir view, bütün buffer'ı da sürükler.
+		// A small view on a large (pooled) buffer would drag the whole buffer along.
 		return bytes.buffer.byteLength > bytes.byteLength * 2 && bytes.byteLength < 65536 ? new Uint8Array(bytes) : raw;
 	}
 
@@ -41,7 +41,7 @@ const transferable_body = ( raw: RawBody, headers: HeadersLike ): RawBody => {
 	return undefined;
 };
 
-// `capture_binary` kapalıyken binary gövdeler yüklenmez: yalnızca boyutları gider.
+// With `capture_binary` off binary bodies are not uploaded: only their size is sent.
 const set_aside_binary = ( a: Att ): void => {
 	if(is_flat_body(a.req_body) && content_type_kind(header_get(a.req_headers, 'content-type')) === true) {
 		a.req_omit = 'binary';

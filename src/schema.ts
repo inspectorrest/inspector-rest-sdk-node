@@ -1,6 +1,6 @@
-// Ingest wire format: JSON Schema, TypeScript types and protocol constants. Bu dosya (ve
-// `schema/ingest.schema.json`) hiçbir SDK koduna ya da bağımlılığa dokunmaz; api ve docs
-// `@inspector-rest/sdk/schema` olarak yalnızca bunu içe aktarır.
+// Ingest wire format: JSON Schema, TypeScript types and protocol constants. This file (and
+// `schema/ingest.schema.json`) touches no other SDK code and no dependency, so servers that
+// validate batches can import `@inspector-rest/sdk/schema` without loading the SDK.
 import ingest_schema_json from '../schema/ingest.schema.json';
 
 export const ingest_schema: Readonly<Record<string, unknown>> = ingest_schema_json;

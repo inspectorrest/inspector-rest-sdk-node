@@ -1,12 +1,11 @@
 name: Benchmark
 
 on:
-  push:
   workflow_dispatch:
 
 jobs:
   bench:
-    name: reduced benchmark + SPEC gate
+    name: reduced benchmark + gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

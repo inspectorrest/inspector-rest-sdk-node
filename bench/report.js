@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// results/<ad>.json (varsayılan latest) -> Markdown tablolar.
+// results/<name>.json (default latest) -> Markdown tables.
 //   node report.js [latest] > results/latest.md
 const fs = require('node:fs');
 const path = require('node:path');

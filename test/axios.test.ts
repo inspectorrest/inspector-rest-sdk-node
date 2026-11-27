@@ -69,7 +69,7 @@ describe.each(MODES)('axios adapter ($name)', ({ worker_thread }) => {
 		const recorded = h.ingest.records().map(( r ) => r.url);
 		const expected = cases.map(( [url, params] ) => axios.create({ baseURL: target.url }).getUri({ url, params }));
 		expect(recorded).toEqual(expected);
-		// Yalnızca iç içe nesne durumu axios'un kendi serializer'ına ihtiyaç duyar.
+		// Only the nested-object case needs axios' own serializer.
 		expect(get_uri.mock.calls.length).toBe(1);
 	});
 
@@ -103,7 +103,7 @@ describe.each(MODES)('axios adapter ($name)', ({ worker_thread }) => {
 
 	it('records network errors and timeouts as phase network with the cause chain', async () => {
 		const { client, inspector } = setup();
-		target.handler = () => { /* asla yanıt vermez */ };
+		target.handler = () => { /* never answers */ };
 		await expect(client.get('/hang', { timeout: 100 })).rejects.toThrow();
 		const dead = axios.create({ baseURL: 'http://127.0.0.1:1' });
 		instrument_axios(dead, inspector);

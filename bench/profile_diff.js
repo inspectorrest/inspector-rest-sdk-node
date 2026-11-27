@@ -1,4 +1,4 @@
-// node profile_diff.js sdk.cpuprofile baseline.cpuprofile  -> fonksiyon bazında self-time farkı (ms), (idle) hariç
+// node profile_diff.js sdk.cpuprofile baseline.cpuprofile  -> self-time difference per function (ms), (idle) excluded
 const fs = require('node:fs');
 const load = ( f ) => {
 	const p = JSON.parse(fs.readFileSync(f, 'utf8'));

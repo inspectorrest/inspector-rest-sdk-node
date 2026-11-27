@@ -1,14 +1,14 @@
-// Ana thread'de kesintisiz çalışan bir işin süresini ölçen saat. Thread'in CPU süresi okunabiliyorsa
-// (`process.threadCpuUsage`, Node >= 22.19) o kullanılır: işletim sistemi thread'i bir süre
-// çalıştırmayınca (yoğun makinede ms'lerce sürebilir) geçen süre SDK'nın çalışması sayılmaz. Yoksa
-// duvar saatine düşülür.
+// Clock measuring how long a piece of work ran uninterrupted on the main thread. When the thread's
+// CPU time is readable (`process.threadCpuUsage`, Node >= 22.19) it is used: time in which the
+// operating system does not run the thread (milliseconds on a busy machine) does not count as
+// SDK work. Otherwise it falls back to the wall clock.
 
 type ThreadCpu = { threadCpuUsage?: () => { user: number; system: number } };
 
 const proc = (globalThis as { process?: ThreadCpu }).process;
 const has_thread_cpu = typeof proc?.threadCpuUsage === 'function';
 
-/** Milisaniye cinsinden saat; yalnızca iki okumanın farkı anlamlıdır. */
+/** Clock in milliseconds; only the difference of two readings is meaningful. */
 export const run_clock: () => number = has_thread_cpu
 	? () => {
 		const usage = (proc as Required<ThreadCpu>).threadCpuUsage();

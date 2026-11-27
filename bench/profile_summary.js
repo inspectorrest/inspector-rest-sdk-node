@@ -1,4 +1,4 @@
-// node profile_summary.js results/prof/x.cpuprofile  -> self-time dağılımı (dosya/grup bazında)
+// node profile_summary.js results/prof/x.cpuprofile  -> self-time distribution (per file/group)
 const fs = require('node:fs');
 const p = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const byId = new Map(p.nodes.map(( n ) => [n.id, n]));

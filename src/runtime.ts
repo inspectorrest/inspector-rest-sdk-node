@@ -1,5 +1,5 @@
-// Node yerleşik modülleri çalışma anında aranır; böylece aynı bundle bunlara sahip olmayan
-// runtime'larda (`nodejs_compat`siz Workers, tarayıcılar) yüklenebilir.
+// Node built-in modules are looked up at run time, so the same bundle can be loaded in runtimes
+// that do not have them (Workers without `nodejs_compat`, browsers).
 type Process = { getBuiltinModule?: (name: string) => unknown; versions?: { node?: string } };
 
 const dyn_require: ((name: string) => unknown) | undefined = typeof require === 'function' ? require : undefined;
@@ -11,7 +11,7 @@ export const get_builtin = <T>( name: string ): T | undefined => {
 			const mod = proc.getBuiltinModule(name);
 			if(mod) return mod as T;
 		}
-	} catch { /* devam et */ }
+	} catch { /* continue */ }
 
 	try {
 		return dyn_require?.(name) as T | undefined;

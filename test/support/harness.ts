@@ -10,7 +10,7 @@ export interface Harness {
 	make( config?: InspectorConfig ): Inspector;
 }
 
-/** Sahte ingest sunucusu + her testten sonra kapatılan inspector'lar. */
+/** Fake ingest server + inspectors that are closed after every test. */
 export const use_harness = ( defaults: InspectorConfig = {} ): Harness => {
 	const harness: Harness = {
 		ingest: undefined as unknown as FakeIngest,

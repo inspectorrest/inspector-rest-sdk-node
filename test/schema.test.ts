@@ -11,8 +11,8 @@ const fixtures = ( dir: string ): Array<[string, unknown]> => fs.readdirSync(pat
 	.filter(( f ) => f.endsWith('.json'))
 	.map(( f ) => [f, JSON.parse(fs.readFileSync(path.join(root, 'schema/fixtures', dir, f), 'utf8'))]);
 
-// Aynı şema, ama her yerde `additionalProperties: false` ile: SDK şemanın tanımlamadığı
-// alanları üretmemelidir.
+// The same schema, but with `additionalProperties: false` everywhere: the SDK must not produce
+// fields the schema does not define.
 const strict = ( node: unknown ): unknown => {
 	if(Array.isArray(node)) return node.map(strict);
 	if(node && typeof node === 'object') {

@@ -335,7 +335,7 @@ npm run bench:full   # every scenario; writes bench/results/full.md
 npm run bench:micro  # per-request cost without a network
 ```
 
-`bench/check.js` fails when a limit is exceeded. `bench/thresholds.json` lists the targets (`spec`) and the limits that are enforced (`limit`); `node bench/check.js <name> --strict` enforces the targets. The benchmark runs on every push (`.github/workflows/bench.yml`).
+`bench/check.js` fails when a limit is exceeded. `bench/thresholds.json` lists the targets (`spec`) and the limits that are enforced (`limit`); `node bench/check.js <name> --strict` enforces the targets. The benchmark runs locally; on GitHub Actions the `Benchmark` workflow (`.github/workflows/bench.yml`) runs the same reduced set when it is started by hand.
 
 Results of the latest full run on an Apple M1 Pro (Node 24, loopback, 3 repetitions, medians): [`bench/results/full.md`](bench/results/full.md).
 

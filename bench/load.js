@@ -1,6 +1,6 @@
 'use strict';
-// Yük üretici = ÖLÇÜLEN process. Tek senaryo/mod çalıştırır, son satıra tek JSON yazar.
-// run_all.js her (senaryo, mod) için yeni bir process olarak başlatır (RSS/CPU izole kalsın).
+// Load generator = the MEASURED process. Runs one scenario/mode and writes one JSON line last.
+// run_all.js starts it as a new process for every (scenario, mode) (so RSS/CPU stay isolated).
 const http = require('node:http');
 const { performance, monitorEventLoopDelay } = require('node:perf_hooks');
 const { parseArgs } = require('node:util');
@@ -15,10 +15,10 @@ const { values: a } = parseArgs({
 		n: { type: 'string', default: '20000' },
 		warmup: { type: 'string' },
 		method: { type: 'string', default: 'get' },
-		req_kb: { type: 'string', default: '0' }, // POST istek gövdesi (JSON nesnesi) boyutu
+		req_kb: { type: 'string', default: '0' }, // size of the POST request body (a JSON object)
 		target: { type: 'string', default: '19001' },
 		ingest: { type: 'string', default: '19002' },
-		sdk_port: { type: 'string' },           // SDK'nın gönderdiği port (outage için kapalı port)
+		sdk_port: { type: 'string' },           // port the SDK sends to (a closed port for outage)
 	},
 });
 
@@ -26,7 +26,7 @@ const MODE = a.mode;
 const C = Number(a.c);
 const N = Number(a.n);
 const WARMUP = a.warmup !== undefined ? Number(a.warmup) : Math.min(2000, Math.max(100, Math.floor(N / 5)));
-const RES = 10; // monitorEventLoopDelay çözünürlüğü (ms); kaydedilen değer bu tabanı içerir, çıkarılır
+const RES = 10; // monitorEventLoopDelay resolution (ms); the recorded value includes this floor, which is subtracted
 
 const sleep = ( ms ) => new Promise(( r ) => setTimeout(r, ms));
 
@@ -74,9 +74,9 @@ const main = async () => {
 		}));
 	};
 
-	// Event muhasebesi TÜM koşu (ısınma + ölçüm) üzerinden yapılır: ısınmadan kalan event ve
-	// `dropped` sayaçları ölçüm penceresine karışıp sayıları bozmasın diye ingest sayaçları
-	// yalnızca burada, bir kez sıfırlanır.
+	// Events are accounted over the WHOLE run (warm-up + measurement): the ingest counters are
+	// reset only here, once, so events and `dropped` counters left over from the warm-up do not
+	// leak into the measurement window and distort the numbers.
 	await ingest_call('POST', '/__reset');
 
 	if(process.env.BENCH_TRACE && sdk) {
@@ -87,11 +87,11 @@ const main = async () => {
 		}, 500).unref();
 	}
 
-	// --- Isınma
+	// --- Warm-up
 	await run(WARMUP, C);
 	if(sdk) {
 		await sdk.flush();
-		// Isınma event'lerinin ingest'e inmesini (sayaç 1 sn değişmeyene kadar) bekle.
+		// Wait until the warm-up events have reached ingest (the counter has not changed for 1 s).
 		let prev = -1;
 		let stable = 0;
 		for(let i = 0; i < 40 && stable < 4; i++) {
@@ -105,7 +105,7 @@ const main = async () => {
 	if(global.gc) global.gc();
 	await sleep(100);
 
-	// --- Ölçüm
+	// --- Measurement
 	const rss_before = process.memoryUsage().rss;
 	const lat = new Float64Array(N);
 	const eld = monitorEventLoopDelay({ resolution: RES });
@@ -135,7 +135,7 @@ const main = async () => {
 	let final = null;
 	if(sdk) {
 		at_close = await ingest_stats().catch(() => null);
-		// close() sonrası geç gelen event'ler (timer ile tekrar planlanan flush'lar) için bekle.
+		// Wait for events that arrive late after close() (flushes rescheduled by a timer).
 		let prev = at_close ? at_close.events : -1;
 		let stable = 0;
 		for(let i = 0; i < 24 && stable < 4; i++) {
@@ -152,7 +152,7 @@ const main = async () => {
 	const sorted = Float64Array.from(lat).sort();
 	const dur_s = (t1 - t0) / 1000;
 	const ms = ( ns ) => Math.max(0, ns / 1e6 - RES);
-	const expected = sdk ? (N + WARMUP) : 0; // istek başına bir kayıt, ısınma dahil
+	const expected = sdk ? (N + WARMUP) : 0; // one record per request, warm-up included
 
 	const out = {
 		mode: MODE, size: a.size, warmup: WARMUP, c: C, n: N, method: a.method, req_kb: Number(a.req_kb),
@@ -167,7 +167,7 @@ const main = async () => {
 		cpu_req_ms: (cpu_req.user + cpu_req.system) / 1000,
 		cpu_total_ms: (cpu_total.user + cpu_total.system) / 1000,
 		cpu_us_per_req: (cpu_total.user + cpu_total.system) / N,
-		// Yalnızca ana thread (libuv havuz thread'leri, örn. sıkıştırma, hariç).
+		// Main thread only (libuv pool threads, e.g. compression, excluded).
 		main_cpu_us_per_req: (thread_req.user + thread_req.system) / N,
 		rss_before_mb: rss_before / 1048576,
 		rss_after_req_mb: rss_after_req / 1048576,
@@ -187,13 +187,13 @@ const main = async () => {
 			dropped_reported: final ? final.dropped : 0,
 			dropped_text_bodies: final ? final.dropped_text_bodies : 0,
 			dropped_binary_bodies: final ? final.dropped_binary_bodies : 0,
-			// SDK'nın kendi görüşü (uygulama thread'inde çalıştığı en uzun senkron süre): duvar saati
-			// (kapı bunu kullanır) ve aynı dilimlerin thread CPU süresi (bilgi).
+			// The SDK's own view (longest synchronous stretch it ran on the application thread): wall clock
+			// (the gate uses it) and the thread CPU time of the same slices (informational).
 			sdk_max_block_ms: sdk_stats ? sdk_stats.max_block_ms : 0,
 			sdk_max_block_cpu_ms: sdk_stats ? sdk_stats.max_block_cpu_ms : 0,
 			sdk_shed_level: sdk_stats ? sdk_stats.shed_level : 0,
 			sdk_send_failures: sdk_stats ? sdk_stats.send_failures : 0,
-			// Kayıp: beklenen - ulaşan. `unreported` = dropped sayacıyla bile açıklanamayan kayıp.
+			// Loss: expected - arrived. `unreported` = loss that not even the dropped counter explains.
 			loss_pct_at_close: 100 * (1 - recv_close / expected),
 			loss_pct_final: 100 * (1 - recv_final / expected),
 			unreported_loss: Math.max(0, expected - recv_final - (final ? final.dropped : 0)),

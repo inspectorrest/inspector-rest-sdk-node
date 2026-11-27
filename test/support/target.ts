@@ -8,7 +8,7 @@ export interface TargetRequest {
 	body: Buffer;
 }
 
-/** Enstrümante edilmiş istemcilerin konuştuğu yerel HTTP sunucusu. */
+/** Local HTTP server the instrumented clients talk to. */
 export class Target {
 	requests: TargetRequest[] = [];
 	handler: ( req: TargetRequest, res: http.ServerResponse ) => void = ( _req, res ) => {

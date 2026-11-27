@@ -9,10 +9,10 @@ describe('run_clock', () => {
 		await new Promise(( resolve ) => { setTimeout(resolve, 60); });
 		expect(run_clock() - c0).toBeLessThan(30);
 
-		// Meşgul bekleme: CPU süresi ilerler ama duvar süresini aşamaz (thread kesintiye uğrayabilir).
+		// Busy wait: CPU time advances but cannot exceed the wall time (the thread may be interrupted).
 		const w1 = performance.now();
 		const c1 = run_clock();
-		while(performance.now() - w1 < 25) { /* meşgul bekleme */ }
+		while(performance.now() - w1 < 25) { /* busy wait */ }
 		const cpu = run_clock() - c1;
 		expect(cpu).toBeGreaterThan(0);
 		expect(cpu).toBeLessThanOrEqual(performance.now() - w1 + 1);

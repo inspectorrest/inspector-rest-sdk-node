@@ -16,32 +16,32 @@ export interface WorkerPipelineHooks {
 	on_capture_stopped(): void;
 }
 
-// Bundan daha kısa süre önce sonuçlanan kayıt ana thread'de kalır; böylece geç gelen olaylar
-// (`settled`'dan hemen sonra bildirilen bir `domain` hatası) ona hâlâ birleştirilebilir.
+// A record settled less than this long ago stays on the main thread, so late events
+// (a `domain` error reported right after `settled`) can still be merged into it.
 const GRACE_MS = 15;
-// Bir mesaj ana thread'de sabit bir maliyet (mesaj kurma, worker'ı uyandırma) artı kayıt ve bayt
-// ile orantılı süre harcatır; mesajlar büyüdükçe kayıt başına maliyet düşer (8 kayıtlık mesajda
-// ~3,6 µs, 256 kayıtlıda ~1,5 µs, soğuk bellekte uygulama içinde ~3 µs). Mesaj bölünemeyen bir parçadır:
-// aşağıdaki sınırlar onu küçük tutar, dilim bütçesi de mesajlar arasında denetlenir.
+// A message costs the main thread a fixed amount (building the message, waking the worker) plus
+// time proportional to records and bytes; the per-record cost falls as messages grow (~3.6 µs
+// per record in an 8-record message, ~1.5 µs with 256, ~3 µs in an application with cold memory).
+// A message cannot be split: the bounds below keep it small, and the slice budget is checked between messages.
 const MAX_RECS_PER_MESSAGE = 128;
 const MAX_BYTES_PER_MESSAGE = 256 * 1024;
-// Bir mesajın tahmini süresi (ms), uygulama içinde ölçülen değerlerden: sabit + kayıt başına nesne
-// grafı kopyası + KB başına string kopyası (1 MB'lık gövde ~0,3 ms). Dilimde kalan bütçeye sığmayan
-// kayıtlar bir sonraki dilime bırakılır; böylece dilim bütçeyi bir mesajın tamamı kadar aşmaz.
+// Estimated duration of a message (ms), from values measured inside an application: fixed + object
+// graph copy per record + string copy per KB (a 1 MB body ~0.3 ms). Records that do not fit the
+// budget left in the slice go to the next slice, so a slice does not overrun its budget by a whole message.
 const MESSAGE_MS_FIXED = 0.025;
 const MESSAGE_MS_PER_REC = 0.0028;
 const MESSAGE_MS_PER_KB = 0.0003;
 const WORKER_CPU_SHARE = 0.8;
-// Worker'a kopyalama zaman dilimlenir. Timer'la başlayan bir drain'in ilk dilimi SLICE_MS sürer;
-// kayıtlar yetişmiyorsa (drain bitmeden sonraki dilim gerekiyorsa) her yeni dilim SLICE_RAMP_MS kadar
-// uzar, en çok MAX_SLICE_MS'e kadar. Uygulamanın payını sınırlayan yük bütçesidir (`max_cpu_share`).
+// Copying to the worker is time-sliced. The first slice of a timer-started drain takes SLICE_MS;
+// when records do not keep up (the next slice is needed before the drain ends) every new slice
+// grows by SLICE_RAMP_MS, up to MAX_SLICE_MS. The application's share is bounded by the load budget (`max_cpu_share`).
 const SLICE_MS = 0.3;
 const SLICE_RAMP_MS = 0.1;
 const MAX_SLICE_MS = 0.5;
-// Event loop turları uzun süren doygun bir uygulamada (turlar saniyede onlarca) drain turda bir kez
-// çalışabildiği için yetişemez; turu bölmek için kayıtlar hazır olduktan PUMP_AFTER_MS sonra hâlâ
-// bekliyorsa bir sonraki `enqueue` (bir istek bitti) mevcut callback'in hemen ardından, yani uygulamanın
-// callback'leri arasında, PUMP_SLICE_MS'lik bir dilim çalıştırır. İki dilim arası en az PUMP_GAP_MS.
+// In a saturated application with long event loop turns (tens of turns per second) the drain runs
+// once per turn and cannot keep up; to split the turn, when records are still waiting PUMP_AFTER_MS
+// after they became ready the next `enqueue` (a request finished) runs a PUMP_SLICE_MS slice right
+// after the current callback, i.e. between the application's callbacks. At least PUMP_GAP_MS between two slices.
 const PUMP_AFTER_MS = 2 * GRACE_MS;
 const PUMP_GAP_MS = 2;
 const PUMP_SLICE_MS = 0.25;
@@ -58,9 +58,9 @@ const EMPTY_STATS: PipelineStats = {
 };
 
 /**
- * Batch'leme, serileştirme, sıkıştırma ve göndermesi worker thread'de çalışan pipeline.
- * Ana thread yalnızca biten kayıtları kısa bir bekleme süresi boyunca tutar ve worker'a
- * kopyalar (structured clone); böylece uygulamanın event loop'u asla serileştirmez ya da sıkıştırmaz.
+ * Pipeline whose batching, serialization, compression and sending run on a worker thread.
+ * The main thread only holds finished records for a short grace period and copies them to the
+ * worker (structured clone), so the application's event loop never serializes or compresses.
  */
 export class WorkerPipeline implements Pipeline {
 	status: Status = 'active';
@@ -95,9 +95,9 @@ export class WorkerPipeline implements Pipeline {
 		private readonly warn: ( message: string ) => void,
 	) {
 		this.budget = new LoadBudget(config, performance.now());
-		// Young generation küçük tutulur: gövdeler büyük, kısa ömürlü string'lerdir ve büyük bir
-		// semi-space onları yalnızca resident belleğe dönüştürür. Old generation sınırı kuyruk
-		// sınırına ve kurulmakta olan batch'lere yer bırakır.
+		// The young generation is kept small: bodies are large, short-lived strings and a large
+		// semi-space only turns them into resident memory. The old generation limit leaves room for the
+		// queue bound and the batches being built.
 		this.worker = new wt.Worker(worker_file, {
 			execArgv: [],
 			name: 'inspector-rest-sdk',
@@ -109,7 +109,7 @@ export class WorkerPipeline implements Pipeline {
 		this.worker.on('exit', ( code ) => {
 			if(!this.dead && this.status !== 'closed') this.fail(`worker thread exited (${code})`);
 		});
-		// Dinleyicilerden sonra: bir 'message' dinleyicisi eklemek port'a yeniden referans verir.
+		// After the listeners: adding a 'message' listener re-references the port.
 		this.worker.unref();
 
 		const { redact_hook: _h, error_details: _e, fetch: _f, ...rest } = config;
@@ -118,7 +118,7 @@ export class WorkerPipeline implements Pipeline {
 		void identity.then(( labels ) => this.post({ t: 'identity', labels }));
 	}
 
-	// ---- mesajlar --------------------------------------------------------------------
+	// ---- messages --------------------------------------------------------------------
 
 	private post( message: ToWorker ): void {
 		if(!this.dead) this.worker.postMessage(message);
@@ -216,7 +216,7 @@ export class WorkerPipeline implements Pipeline {
 		unref(this.post_timer);
 	}
 
-	/** Hazır kayıtları worker'a sınırlı boyutlu dilimler halinde kopyalar, aralarda söz bırakır. */
+	/** Copies the ready records to the worker in slices of bounded size, yielding in between. */
 	private drain_outbox( force: boolean ): Promise<void> {
 		const previous = this.posting ?? Promise.resolve();
 		const next: Promise<void> = previous.then(() => this.run_drain(force)).catch(( err: unknown ) => this.warn(`posting to the worker failed: ${(err as Error)?.message}`)).finally(() => {
@@ -226,7 +226,7 @@ export class WorkerPipeline implements Pipeline {
 		return next;
 	}
 
-	/** `slices`: bu drain'de biten dilim sayısı. */
+	/** `slices`: number of slices finished in this drain. */
 	private slice_budget( slices: number ): number {
 		return Math.min(SLICE_MS + SLICE_RAMP_MS * slices, MAX_SLICE_MS);
 	}
@@ -240,28 +240,28 @@ export class WorkerPipeline implements Pipeline {
 				if(head) this.schedule_post(GRACE_MS - (performance.now() - head.t_queued));
 				return;
 			}
-			// Event loop turu başına birkaç mesaj, ama asla uzun bir blokaj yok.
+			// A few messages per event loop turn, but never a long block.
 			await yield_loop();
 		}
 	}
 
 	/**
-	 * Hazır kayıtları en çok `budget_ms` boyunca, mesajlar halinde worker'a kopyalar. `drained`: kuyruk
-	 * boşaldı (ya da worker öldü), `young`: kalanlar henüz bekleme süresini doldurmadı, `more`: hazır
-	 * kayıtlar kaldı, bütçe bitti.
+	 * Copies ready records to the worker in messages for at most `budget_ms`. `drained`: the queue
+	 * is empty (or the worker died), `young`: the rest has not finished its grace period yet, `more`:
+	 * ready records are left, the budget ran out.
 	 */
 	private copy_slice( budget_ms: number, force: boolean ): 'drained' | 'young' | 'more' {
 		const slice_start = performance.now();
 		const clock_start = run_clock();
-		// `max_block_ms` duvar saatiyle ölçülür (uygulamanın event loop'u, işletim sistemi thread'i
-		// çalıştırmasa da o kadar bekler); `max_block_cpu_ms` aynı dilimlerin thread CPU süresidir.
+		// `max_block_ms` is measured with the wall clock (the application's event loop waits that long even
+		// when the operating system does not run the thread); `max_block_cpu_ms` is the thread CPU time of the same slices.
 		const finish = ( state: 'drained' | 'young' | 'more' ): typeof state => {
 			this.max_block_ms = Math.max(this.max_block_ms, performance.now() - slice_start);
 			this.max_block_cpu_ms = Math.max(this.max_block_cpu_ms, run_clock() - clock_start);
 			return state;
 		};
 
-		// Bu dilimde bir mesaj gitti: ilk mesaj bütçeye bakılmadan gider (ilerleme garantisi).
+		// A message went in this slice: the first message goes regardless of the budget (guaranteed progress).
 		let posted = false;
 
 		for(;;) {
@@ -311,7 +311,7 @@ export class WorkerPipeline implements Pipeline {
 		try {
 			this.post({ t: 'recs', recs, ...(dropped ? { dropped } : {}) });
 			return;
-		} catch { /* batch içindeki bir şey klonlanamıyor: aşağıda izole edilir */ }
+		} catch { /* something in the batch cannot be cloned: isolated below */ }
 
 		for(const rec of recs) {
 			try {

@@ -4,14 +4,14 @@ import type * as Path from 'node:path';
 import type * as Url from 'node:url';
 import { get_builtin, is_node } from './runtime';
 
-// Üç label ekler; "hangi makine, hangi PAKET, hangi commit" sorusunu yanıtlar:
+// Adds three labels answering "which machine, which PACKAGE, which commit":
 // `server_host`, `app_package`, `app_commit`.
 //
-// `app_package` / `app_commit`, `create_inspector(...)` çağıran paketi anlatır, onu çalıştıran
-// son uygulamayı değil: oluşturma anında yakalanan stack taranır, bu paketin dışındaki ilk
-// frame bulunur ve o dosyanın üstündeki en yakın `package.json` geçerli olur
-// (node_modules içi dahil). Tüm dosya okumaları asenkrondur ve oluşturma sırasında bir kez yapılır;
-// istek yolunda hiçbir şey okunmaz.
+// `app_package` / `app_commit` describe the package that calls `create_inspector(...)`, not the
+// final application running it: the stack captured at creation is scanned, the first frame
+// outside this package is found and the nearest `package.json` above that file wins
+// (inside node_modules too). All file reads are asynchronous and done once at creation;
+// nothing is read on the request path.
 
 interface Node {
 	fs: typeof FsPromises;
@@ -50,10 +50,10 @@ const read_text = async ( n: Node, file: string ): Promise<string | undefined> =
 	}
 };
 
-// Bu modülün dizini: bunun altındaki frame'ler (adapter'lar dahil) "kendi" frame'leridir.
+// Directory of this module: frames below it (adapters included) are "own" frames.
 const OWN_DIR = typeof __dirname === 'string' ? __dirname : '';
 
-// Bir V8 frame satırından dosyayı çıkarır: "at fn (/path:10:5)", "at /path:10:5",
+// Extracts the file from a V8 frame line: "at fn (/path:10:5)", "at /path:10:5",
 // "at async fn (file:///path:10:5)".
 const parse_frame_file = ( line: string ): string | undefined => {
 	const match = /^\s*at\s+(?:async\s+)?(?:.*\s+\()?(.+?):\d+:\d+\)?\s*$/.exec(line);
@@ -61,9 +61,9 @@ const parse_frame_file = ( line: string ): string | undefined => {
 };
 
 /**
- * `stack` içinde `own_dir` dışında kalan ve gerçek bir dosyayı gösteren ilk frame
- * (native frame'ler, `node:` içleri ve anonim frame'ler atlanır). `file://` URL'leri
- * (ESM) path'e çevrilir.
+ * The first frame in `stack` outside `own_dir` that points at a real file
+ * (native frames, `node:` internals and anonymous frames are skipped). `file://` URLs
+ * (ESM) are converted to paths.
  */
 export const find_caller_file = ( stack: string | undefined, own_dir: string = OWN_DIR ): string | undefined => {
 	const n = load_node();
@@ -89,7 +89,7 @@ export const find_caller_file = ( stack: string | undefined, own_dir: string = O
 	return undefined;
 };
 
-/** `start_dir` ve üstündeki, `package.json` içeren en yakın dizin (node_modules dahil). */
+/** The nearest directory at or above `start_dir` that contains a `package.json` (node_modules included). */
 export const find_package_root = async ( start_dir: string ): Promise<string | null> => {
 	const n = load_node();
 	if(!n) return null;
@@ -117,7 +117,7 @@ export const read_package_name = async ( root: string ): Promise<string | undefi
 	}
 };
 
-// "refs/heads/main" gibi bir `ref`: önce loose ref dosyası, sonra `packed-refs`.
+// A `ref` such as "refs/heads/main": the loose ref file first, then `packed-refs`.
 const resolve_ref = async ( n: Node, git_dirs: string[], ref: string ): Promise<string | undefined> => {
 	for(const dir of git_dirs) {
 		const loose = (await read_text(n, n.path.join(dir, ref)))?.trim();
@@ -136,7 +136,7 @@ const resolve_ref = async ( n: Node, git_dirs: string[], ref: string ): Promise<
 	return undefined;
 };
 
-// `.git` bir dizindir ya da `gitdir: <path>` içeren bir dosyadır (worktree, submodule).
+// `.git` is a directory or a file containing `gitdir: <path>` (worktree, submodule).
 const resolve_git_dirs = async ( n: Node, dir: string ): Promise<string[] | undefined> => {
 	const dot_git = n.path.join(dir, '.git');
 	let stat;
@@ -159,8 +159,8 @@ const resolve_git_dirs = async ( n: Node, dir: string ): Promise<string[] | unde
 };
 
 /**
- * `root`'u içeren repository'nin commit'i. Önce `root/.git`'e, sonra her üst dizine bakar
- * (monorepo paketlerinin kendi `.git`'i yoktur).
+ * Commit of the repository containing `root`. Looks at `root/.git` first, then at every parent
+ * directory (packages of a monorepo have no `.git` of their own).
  */
 export const read_git_commit = async ( root: string ): Promise<string | undefined> => {
 	const n = load_node();
@@ -191,8 +191,8 @@ const extract_commit_from_resolved = ( resolved: unknown ): string | undefined =
 };
 
 /**
- * git bağımlılığı olarak kurulmuş paketin `.git`'i yoktur; npm'in kilitlediği commit en yakın
- * `package-lock.json` dosyasının `resolved` alanındadır.
+ * A package installed as a git dependency has no `.git`; the commit npm locked is in the `resolved`
+ * field of the nearest `package-lock.json`.
  */
 export const read_lockfile_commit = async ( root: string ): Promise<string | undefined> => {
 	const n = load_node();
@@ -237,12 +237,12 @@ const compute = async ( n: Node, caller_file: string | undefined ): Promise<Reco
 	try {
 		const host = n.os.hostname();
 		if(host) identity.server_host = host;
-	} catch { /* label atlanır */ }
+	} catch { /* the label is skipped */ }
 
 	let root: string | null = null;
 	try {
 		root = await find_package_root(caller_file ? n.path.dirname(caller_file) : process.cwd());
-	} catch { /* aşağıda env fallback */ }
+	} catch { /* env fallback below */ }
 
 	if(root) {
 		const name = await read_package_name(root);
@@ -258,8 +258,8 @@ const compute = async ( n: Node, caller_file: string | undefined ): Promise<Reco
 };
 
 /**
- * `caller_stack`, `create_inspector` içinde senkron olarak yakalanan `new Error().stack` olmalıdır.
- * Sonuçlar çağıran dosya başına cache'lenir.
+ * `caller_stack` must be `new Error().stack`, captured synchronously inside `create_inspector`.
+ * Results are cached per calling file.
  */
 export const resolve_runtime_identity = ( caller_stack?: string ): Promise<Record<string, string>> => {
 	const n = load_node();

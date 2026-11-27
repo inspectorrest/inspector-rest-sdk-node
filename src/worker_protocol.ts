@@ -4,7 +4,7 @@ import type { PipelineStats, Status } from './pipeline';
 import type { Rec } from './rec';
 import type { IngestDropped } from './schema';
 
-// Ana thread (`WorkerPipeline`) ile worker (`worker.ts`) arasındaki mesajlar.
+// Messages between the main thread (`WorkerPipeline`) and the worker (`worker.ts`).
 
 export type SerializableConfig = Omit<ResolvedConfig, 'redact_hook' | 'error_details' | 'fetch'>;
 
@@ -18,7 +18,7 @@ export type ToWorker =
 export interface WorkerState {
 	status: Status;
 	level: ShedLevel;
-	/** Gönderilmeyi bekleyen ya da yoldaki kayıtlar. */
+	/** Records waiting to be sent or on their way. */
 	busy: boolean;
 	stats: PipelineStats;
 }

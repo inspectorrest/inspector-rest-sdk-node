@@ -6,27 +6,27 @@ import { current_labels } from '../labels';
 import { get_builtin } from '../runtime';
 import type { Labels, Observer } from '../types';
 
-// Bir axios örneğinin isteklerini inspector'a bildirir. Örneğin `adapter`'ı sarılır (interceptor
-// değil): orada görülen header'lar ve gövde, bu çağrıdan önce ya da sonra kaydedilen
-// interceptor'ların eklediği header'lar dahil, ağa giden olanlardır.
-// Burada hiçbir şey kopyalanmaz ya da serileştirilmez: adapter referansları teslim eder.
+// Reports the requests of an axios instance to the inspector. The instance's `adapter` is wrapped
+// (not an interceptor): the headers and body seen there are the ones that go on the wire,
+// including headers added by interceptors registered before or after this call.
+// Nothing is copied or serialized here: the adapter hands over references.
 //
 //   const inspector = create_inspector({ server_key });
 //   const eject = instrument_axios(axios, inspector, { labels: { service: 'billing' } });
 //   axios.get(url, { inspector_labels: { op: 'list' } });
 //
-// Label'lar: `options.labels` < `with_labels(...)` bağlamı < isteğin config'indeki
-// `inspector_labels`. Kendi `adapter` seçeneği olan istek sarmalayıcıyı atlar.
+// Labels: `options.labels` < `with_labels(...)` context < `inspector_labels` in the
+// request config. A request with its own `adapter` option skips the wrapper.
 //
-// Axios'un kendi retry'ı yoktur; bu yüzden `retry` olayı yoktur ve `attempt` her zaman 1'dir.
-// `status_as_error` (varsayılan true), `validateStatus` tarafından kabul edilen 4xx/5xx yanıtlarını
-// `HttpError` ve `settled(error)` olarak bildirir; `false` ile `ok` olarak sonuçlanırlar.
+// Axios has no retry of its own, so there is no `retry` event and `attempt` is always 1.
+// `status_as_error` (default true) reports 4xx/5xx responses accepted by `validateStatus` as
+// `HttpError` and `settled(error)`; with `false` they settle as `ok`.
 //
-// Her axios adapter'ıyla (http, fetch, xhr) ve her runtime'da çalışır.
+// Works with every axios adapter (http, fetch, xhr) and in every runtime.
 
 declare module 'axios' {
 	interface AxiosRequestConfig {
-		/** Bu isteğin label'ları; en yüksek öncelik. */
+		/** Labels of this request; highest precedence. */
 		inspector_labels?: Record<string, string | number | boolean | null | undefined>;
 	}
 }
@@ -34,7 +34,7 @@ declare module 'axios' {
 type ObserverLike = Partial<Observer>;
 type Adapter = AxiosAdapter;
 
-// `url` zaten bir scheme taşıyor mu ya da protocol-relative mi ("https://...", "//host").
+// Whether `url` already carries a scheme or is protocol-relative ("https://...", "//host").
 const is_absolute = ( url: string ): boolean => {
 	if(url.charCodeAt(0) === 47) return url.charCodeAt(1) === 47; // "//"
 	const colon = url.indexOf('://');
@@ -50,8 +50,8 @@ const is_absolute = ( url: string ): boolean => {
 const encode = ( value: string ): string => encodeURIComponent(value)
 	.replace(/%3A/gi, ':').replace(/%24/g, '$').replace(/%2C/gi, ',').replace(/%20/g, '+');
 
-// Düz params'ı axios gibi serileştirir; axios'un kendi serializer'ına ihtiyaç duyan şekiller
-// (iç içe nesneler, tarihler, özel serializer'lar) için undefined döner.
+// Serializes flat params the way axios does; returns undefined for shapes that need axios' own
+// serializer (nested objects, dates, custom serializers).
 const simple_query = ( params: unknown ): string | undefined => {
 	if(typeof params !== 'object' || params === null || Array.isArray(params)) return undefined;
 	const parts: string[] = [];
@@ -67,8 +67,8 @@ const simple_query = ( params: unknown ): string | undefined => {
 	return parts.join('&');
 };
 
-// `instance.getUri(config)` olmadan bir isteğin tam URL'i; o, bütün config'i yeniden birleştirir
-// ve bir isteği instrument etmenin en pahalı adımıdır.
+// Full URL of a request without `instance.getUri(config)`, which merges the whole config again
+// and is the most expensive step of instrumenting a request.
 const full_url = ( instance: AxiosInstance, config: InternalAxiosRequestConfig ): string => {
 	const raw = config.url ?? '';
 	const base = config.baseURL;
@@ -80,7 +80,7 @@ const full_url = ( instance: AxiosInstance, config: InternalAxiosRequestConfig )
 			const base_slash = base.charCodeAt(base.length - 1) === 47;
 			const raw_slash = raw.charCodeAt(0) === 47;
 			url = base_slash && raw_slash ? base + raw.slice(1) : base_slash || raw_slash ? base + raw : `${base}/${raw}`;
-			// Birleşim yerindeki ardışık slash'lar nadirdir; axios'un yaptığı gibi normalize edilir.
+			// Consecutive slashes at the join are rare; they are normalized the way axios does.
 			if(url.includes('//', base.length - 1) && !base.endsWith('//')) url = base.replace(/\/+$/, '') + '/' + raw.replace(/^\/+/, '');
 		}
 	}
@@ -122,7 +122,7 @@ interface WithGetAdapter {
 const resolve_adapter = ( instance: AxiosInstance, original: unknown, config: InternalAxiosRequestConfig ): Adapter => {
 	if(typeof original === 'function') return original as Adapter;
 	const cached = resolved.get(instance);
-	// fetch adapter'ı `config.env`'in özel fetch uygulamasına bağlıdır; diğerleri değil.
+	// The fetch adapter depends on the custom fetch implementation of `config.env`; the others do not.
 	const env = (config as { env?: { fetch?: unknown; Request?: unknown; Response?: unknown } }).env;
 	const custom_fetch = Boolean(env?.fetch || env?.Request || env?.Response);
 	if(cached && !custom_fetch) return cached;
@@ -247,13 +247,13 @@ function instrument_axios( instance: AxiosInstance, observer: ObserverLike, opti
 	};
 }
 
-// `export =` modülleri seçenek tiplerini yalnızca bir namespace üzerinden taşıyabilir.
+// `export =` modules can carry option types only through a namespace.
 // eslint-disable-next-line @typescript-eslint/no-namespace
 declare namespace instrument_axios {
 	interface Options {
-		/** Örneğin her isteğine eklenen label'lar (en düşük öncelik). */
+		/** Labels added to every request of the instance (lowest precedence). */
 		labels?: Labels;
-		/** `validateStatus` tarafından kabul edilen 4xx/5xx yanıtlarını hata olarak bildir (varsayılan true). */
+		/** Report 4xx/5xx responses accepted by `validateStatus` as errors (default true). */
 		status_as_error?: boolean;
 	}
 }

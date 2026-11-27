@@ -10,12 +10,12 @@ import { rec_failed } from './rec';
 import type { Att, Rec } from './rec';
 import type { CaptureBodyRule, HeadersLike, Labels, RawBody } from './types';
 
-// Bir `Rec`'i JSON metnine çevirir. SDK'nın kendi zaman dilimlerinde çalışır (istek yolunda asla).
-// Büyük gövde metinleri burada escape edilmez: kayıt, `Big`'in büyük bir gövdenin metnini
-// işaretlediği segment listesi olarak döner. Batch builder `Big` kaynaklarını dilim dilim
-// escape eder ve aralarda event loop'a söz bırakır.
+// Turns a `Rec` into JSON text. Runs in the SDK's own time slices (never on the request path).
+// Large body texts are not escaped here: the record comes back as a list of segments in which
+// `Big` marks the text of a large body. The batch builder escapes the `Big` sources slice by
+// slice and yields to the event loop in between.
 
-/** Bu kadar karakterin / baytın üzerindeki metin dilimler halinde escape edilir. */
+/** Text above this many characters / bytes is escaped in slices. */
 export const BIG_TEXT = 32 * 1024;
 
 export class Big {
@@ -42,7 +42,7 @@ export interface Serialized {
 }
 
 export interface SerializeSettings {
-	/** Kimlik + config label'ları (zaten normalize edilmiş). */
+	/** Identity + config labels (already normalized). */
 	base_labels: Record<string, string>;
 	capture_body: CaptureBodyRule;
 	max_body_bytes: number | undefined;
@@ -56,7 +56,7 @@ export interface SerializeSettings {
 
 export interface SerializeState {
 	settings: SerializeSettings;
-	/** Mevcut shedding seviyesi (0 yok, 1 binary, 2 metin gövdeler, 3 kayıtlar). */
+	/** Current shedding level (0 none, 1 binary, 2 text bodies, 3 records). */
 	shed_level: number;
 	next_part: number;
 	label_cache: { ctx: Labels | undefined; base: Labels | undefined; lab: Labels | undefined; value: Record<string, string> | undefined };
@@ -75,11 +75,11 @@ const decode_utf8 = ( bytes: Uint8Array ): string => (typeof Buffer !== 'undefin
 	? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
 	: text_decoder.decode(bytes));
 
-// ---- header'lar ------------------------------------------------------------------------
+// ---- headers ---------------------------------------------------------------------------
 
-// Header torbaları kendi enumerable property'leri üzerinden okunur: `AxiosHeaders` bunları böyle
-// saklar (`toJSON()` çağırmak birkaç kat yavaştır). `Headers` ve diğer
-// iterable'lar `entries()`'e düşer.
+// Header bags are read through their own enumerable properties: `AxiosHeaders` stores them that
+// way (calling `toJSON()` is several times slower). `Headers` and other
+// iterables fall back to `entries()`.
 const headers_entries = ( headers: HeadersLike ): Array<[string, unknown]> => {
 	if(!headers || typeof headers !== 'object') return [];
 	const own = Object.entries(headers as Record<string, unknown>);
@@ -133,7 +133,7 @@ export const redact_url = ( url: string, fields: Set<string> ): string => {
 		const eq = pair.indexOf('=');
 		const name = eq === -1 ? pair : pair.slice(0, eq);
 		let decoded = name;
-		try { decoded = decodeURIComponent(name); } catch { /* ham ad korunur */ }
+		try { decoded = decodeURIComponent(name); } catch { /* the raw name is kept */ }
 		return fields.has(decoded.toLowerCase()) && eq !== -1 ? `${name}=${REDACTED}` : pair;
 	}).join('&');
 	return head + qs + tail;
@@ -159,7 +159,7 @@ const redact_text = ( text: string, content_type: string | undefined, fields: Se
 	return text;
 };
 
-// ---- hatalar ---------------------------------------------------------------------------
+// ---- errors ----------------------------------------------------------------------------
 
 export const wire_error = ( raw: unknown, phase: string | null | undefined, settings: SerializeSettings ): IngestError | null => {
 	const error = serialize_error(raw);
@@ -177,7 +177,7 @@ export const wire_error = ( raw: unknown, phase: string | null | undefined, sett
 	return out;
 };
 
-// ---- gövdeler --------------------------------------------------------------------------
+// ---- bodies ----------------------------------------------------------------------------
 
 interface BodyContext {
 	st: SerializeState;
@@ -192,7 +192,7 @@ const make_text_body = (
 	const { settings } = ctx.st;
 	let text_source: string | Uint8Array = source;
 	let truncated = false;
-	// Redaction yeniden yazımları ya da kesme uygulanmadan önceki özgün gövdenin boyutu.
+	// Size of the original body before redaction rewrites or truncation.
 	const original_size = size ?? (typeof source === 'string' ? utf8_length(source) : source.byteLength);
 
 	if(typeof text_source === 'string') {
@@ -293,7 +293,7 @@ const body_descriptor = (
 	}
 };
 
-// ---- label'lar -------------------------------------------------------------------------
+// ---- labels ----------------------------------------------------------------------------
 
 const resolve_labels = ( rec: Rec, st: SerializeState ): Record<string, string> => {
 	const cache = st.label_cache;
@@ -312,7 +312,7 @@ const resolve_labels = ( rec: Rec, st: SerializeState ): Record<string, string> 
 	return merged;
 };
 
-// ---- kayıt -----------------------------------------------------------------------------
+// ---- record ----------------------------------------------------------------------------
 
 const attempt_to_wire = ( a: Att, rec: Rec, ctx: BodyContext ): IngestAttempt => {
 	const { settings } = ctx.st;
@@ -407,7 +407,7 @@ export const serialize_record = ( rec: Rec, st: SerializeState ): Serialized | n
 			const index = Number(json.slice(at + '"\\u0001ibig:'.length, end - '\\u0001"'.length));
 			segs.push(`${json.slice(cursor, at)}"`);
 			segs.push(ctx.bigs[index] as Big);
-			cursor = end - 1; // kapanış tırnağı sonraki string segmentiyle yazılır
+			cursor = end - 1; // the closing quote is written with the next string segment
 		}
 		segs.push(json.slice(cursor));
 	}

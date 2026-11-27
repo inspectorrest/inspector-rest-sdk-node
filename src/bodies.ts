@@ -1,9 +1,9 @@
 import type { HeadersLike, RawBody } from './types';
 import { get_builtin } from './runtime';
 
-// Gövde sınıflandırma. `approx_size` dışında buradaki her şey sıcak yolun dışında çalışır.
+// Body classification. Everything here except `approx_size` runs off the hot path.
 
-/** Sıcak yolda kullanılan ucuz boyut tahmini: kopya yok, encode yok. */
+/** Cheap size estimate used on the hot path: no copy, no encoding. */
 export const approx_size = ( body: RawBody ): number => {
 	if(body == null) return 0;
 	if(typeof body === 'string') return body.length;
@@ -45,7 +45,7 @@ const is_valid_utf8 = ( bytes: Uint8Array ): boolean => {
 
 const capitalized_cache = new Map<string, string>();
 
-// `content-type` -> `Content-Type` (axios'un ve çoğu istemcinin sakladığı yazım).
+// `content-type` -> `Content-Type` (the spelling axios and most clients store).
 const capitalized = ( name: string ): string => {
 	let out = capitalized_cache.get(name);
 	if(out === undefined) {
@@ -55,7 +55,7 @@ const capitalized = ( name: string ): string => {
 	return out;
 };
 
-/** Düz nesne, `Headers` veya axios `AxiosHeaders` içinden `name` başlığının (küçük harf) değeri. */
+/** Value of header `name` (lower case) from a plain object, `Headers` or axios `AxiosHeaders`. */
 export const header_get = ( headers: HeadersLike, name: string ): string | undefined => {
 	if(!headers || typeof headers !== 'object') return undefined;
 
@@ -90,7 +90,7 @@ const BINARY_TYPES = new Set([
 	'application/protobuf', 'application/grpc', 'application/x-bzip2', 'application/vnd.apple.pkpass',
 ]);
 
-/** `true`: content type'a göre binary, `false`: content type'a göre metin, `undefined`: bilinmiyor. */
+/** `true`: binary by content type, `false`: text by content type, `undefined`: unknown. */
 export const content_type_kind = ( content_type: string | undefined ): boolean | undefined => {
 	if(!content_type) return undefined;
 	const type = (content_type.split(';')[0] ?? '').trim().toLowerCase();
@@ -102,7 +102,7 @@ export const content_type_kind = ( content_type: string | undefined ): boolean |
 	return undefined;
 };
 
-/** Yalnızca content type'a bakarak içeriği ayrılabilen gövde değerleri (stream'ler ve nesneler değil). */
+/** Body values whose content can be told apart by the content type alone (not streams and objects). */
 export const is_flat_body = ( raw: unknown ): boolean => typeof raw === 'string' || raw instanceof Uint8Array || raw instanceof ArrayBuffer;
 
 export const as_bytes = ( body: unknown ): Uint8Array | undefined => {
@@ -118,7 +118,7 @@ export type Classified =
 	| { kind: 'binary'; bytes: Uint8Array | undefined; size: number | null }
 	| { kind: 'stream' };
 
-/** Başka bir thread'e kopyalanamayan gövdenin (stream, FormData, ...) yerine geçen kayıt. */
+/** Stand-in record for a body that cannot be copied to another thread (stream, FormData, ...). */
 export const STREAM_BODY: { __inspector_stream: true } = { __inspector_stream: true };
 
 export const is_stream_like = ( body: object ): boolean => {
@@ -131,14 +131,14 @@ export const is_stream_like = ( body: object ): boolean => {
 		|| typeof (body as AsyncIterable<unknown>)[Symbol.asyncIterator] === 'function';
 };
 
-/** Gövdenin nasıl taşınacağına karar verir: satır içi metin, binary bayt (multipart) ya da yalnızca metadata. */
+/** Decides how a body travels: inline text, binary bytes (multipart) or metadata only. */
 export const classify_body = ( body: RawBody, content_type: string | undefined ): Classified => {
 	if(body == null) return { kind: 'none' };
 
 	const by_type = content_type_kind(content_type);
 
 	if(typeof body === 'string') {
-		// Bir string, binary yükün özgün baytlarına geri çevrilemez.
+		// A string cannot be turned back into the original bytes of a binary payload.
 		return by_type === true
 			? { kind: 'binary', bytes: undefined, size: utf8_length(body) }
 			: { kind: 'text', text: body };
@@ -166,11 +166,11 @@ export const classify_body = ( body: RawBody, content_type: string | undefined )
 	return { kind: 'text', text: String(body) };
 };
 
-/** UTF-8 `bytes` dizisini bir karakteri bölmeden en fazla `max` bayta keser. */
+/** Cuts the UTF-8 `bytes` to at most `max` bytes without splitting a character. */
 export const utf8_cut_index = ( bytes: Uint8Array, max: number ): number => {
 	if(bytes.byteLength <= max) return bytes.byteLength;
 	let end = max;
-	// `end` konumundaki bayt bir devam baytıysa (10xxxxxx) geri çekil: kesim bir karakteri bölerdi.
+	// Step back while the byte at `end` is a continuation byte (10xxxxxx): the cut would split a character.
 	while(end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
 	return end;
 };

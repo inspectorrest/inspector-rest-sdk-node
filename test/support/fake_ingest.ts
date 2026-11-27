@@ -17,9 +17,9 @@ export interface Reply {
 	status?: number;
 	headers?: Record<string, string>;
 	body?: unknown;
-	/** Yanıttan önceki gecikme (ms). */
+	/** Delay before the response (ms). */
 	delay_ms?: number;
-	/** Socket'i yanıt vermeden kapat. */
+	/** Close the socket without answering. */
 	destroy?: boolean;
 }
 
@@ -125,7 +125,7 @@ export class FakeIngest {
 		return this.batches.flatMap(( b ) => b.envelope.records);
 	}
 
-	/** Her isteğin en son hali (sonraki kayıt öncekinin yerini alır; devam ediyor olan tamamlanmışın yerini asla almaz). */
+	/** Latest version of every request (a later record replaces the earlier one; an in-progress one never replaces a complete one). */
 	latest(): Map<string, IngestRecord> {
 		const out = new Map<string, IngestRecord>();
 		for(const record of this.records()) {

@@ -4,23 +4,23 @@ import type {
 	BodyPayload, ErrorPayload, HeadersLike, Labels, RawBody, RequestPayload, ResponsePayload, RetryPayload, SettledPayload,
 } from './types';
 
-// Bir isteğin bellekteki kaydı. Adapter'ların yaşam döngüsü olayları referansla ona birleştirilir:
-// istek sürerken hiçbir şey kopyalanmaz, encode edilmez, stringify edilmez.
+// In-memory record of one request. The adapters' lifecycle events are merged into it by reference:
+// nothing is copied, encoded or stringified while the request runs.
 
 export const BASE_SIZE = 768;
 
-// Opsiyonel property'ler `declare` ile tanımlanır, atanana kadar var olmazlar:
-// şimdi allocate edilecek, sonra worker'a kopyalanacak daha küçük bir nesne.
+// Optional properties are declared with `declare` and do not exist until assigned:
+// a smaller object to allocate now and to copy to the worker later.
 export class Att {
 	n: number;
-	/** Bu denemenin ilk olayındaki `performance.now()`. */
+	/** `performance.now()` at the first event of this attempt. */
 	t: number;
 
 	declare has_req?: boolean;
 	declare req_headers?: HeadersLike;
 	declare proxy_url?: string | null;
 	declare req_body?: RawBody;
-	/** İstek gövdesi serileştirmeden önce ayrıldı (`binary`: yakalanmadı, `load`: yük bütçesi). */
+	/** Request body detached before serialization (`binary`: not captured, `load`: load budget). */
 	declare req_omit?: 'binary' | 'load';
 	declare req_size?: number;
 
@@ -42,7 +42,7 @@ export class Att {
 	declare has_err?: boolean;
 	declare err_phase?: string | null;
 	declare err?: unknown;
-	/** `err`'in serileştirilmiş hali (kayıt başka bir thread'e verilirken atanır). */
+	/** Serialized form of `err` (set when the record is handed to another thread). */
 	declare err_wire?: IngestError | null;
 
 	constructor( n: number, t: number ) {
@@ -57,45 +57,45 @@ export class Att {
 	}
 }
 
-/** Nihai sonuç hataysa true (sonuçlanan hata ya da istek düzeyinde hata). */
+/** True when the final outcome is an error (the settled error or a request-level error). */
 export const rec_failed = ( rec: { outcome?: string; has_err?: boolean } ): boolean => rec.outcome === 'error' || rec.has_err === true;
 
 export class Rec {
 	id: string;
-	/** İstek başladığındaki `performance.now()`. */
+	/** `performance.now()` when the request started. */
 	t0: number;
 	method: string;
 	url: string;
-	/** İstek başladığında yakalanan label bağlamı (değişmez nesne). */
+	/** Label context captured when the request started (immutable object). */
 	ctx: Labels | undefined;
 	attempts: Att[] = [];
-	/** Tutulan yaklaşık bayt (string uzunlukları + sabit), kuyruk sınırları için kullanılır. */
+	/** Approximate bytes held (string lengths + a constant), used for the queue bounds. */
 	size = BASE_SIZE;
-	/** İstek başlangıcı, duvar saatinde epoch ms (kayıt kuyruğa alınınca atanır). */
+	/** Request start, wall-clock epoch ms (set when the record is queued). */
 	started_wall = 0;
-	/** Kuyruğa alındığındaki `performance.now()`. */
+	/** `performance.now()` when queued. */
 	t_queued = 0;
 
-	/** Adapter düzeyi label'lar; bağlam label'larının altında yer alırlar. */
+	/** Adapter-level labels; they rank below the context labels. */
 	declare lab_base?: Labels;
 	declare lab?: Labels;
 	declare lab_extra?: Labels[];
 
-	/** `on_settled` tarafından atanır: `ok` | `error` (başka her değer ok sayılır). */
+	/** Set by `on_settled`: `ok` | `error` (any other value counts as ok). */
 	declare outcome?: string;
 	declare duration_ms?: number | null;
 	declare settled_error?: unknown;
 	declare t_settled?: number;
-	/** İstek düzeyinde (denemesiz) hata, örn. bir `domain` hatası. */
+	/** Request-level (attempt-less) error, e.g. a `domain` error. */
 	declare has_err?: boolean;
 	declare err_phase?: string | null;
 	declare err?: unknown;
 	declare err_wire?: IngestError | null;
-	/** Hiçbir denemenin hatasından farklıysa serileştirilmiş `settled.error`. */
+	/** Serialized `settled.error` when it differs from every attempt's error. */
 	declare settled_error_wire?: IngestError | null;
 
 	declare in_progress?: boolean;
-	/** Bu isteğin "devam ediyor" anlık görüntüsü kuyruğa alındı. */
+	/** The "in progress" snapshot of this request has been queued. */
 	declare progress_sent?: boolean;
 	declare snapshot_queued?: Rec;
 	declare superseded?: boolean;
@@ -125,7 +125,7 @@ export class Rec {
 			if(a.n === n) return a;
 		}
 		const created = new Att(n, performance.now());
-		// Olaylar sırasız gelse bile denemeler numaraya göre sıralı kalır.
+		// Attempts stay ordered by number even when events arrive out of order.
 		let at = list.length;
 		while(at > 0 && (list[at - 1] as Att).n > n) at--;
 		list.splice(at, 0, created);
@@ -203,7 +203,7 @@ export class Rec {
 		}
 	}
 
-	/** Gövde referanslarını bırakır (başarılı istek sonrası `on_error` kuralı, load shedding). */
+	/** Releases the body references (`on_error` rule after a successful request, load shedding). */
 	release_bodies(): number {
 		let released = 0;
 		for(const a of this.attempts) {
@@ -219,7 +219,7 @@ export class Rec {
 		return rec_failed(this);
 	}
 
-	/** "Devam ediyor" raporu için dondurulmuş kopya; sonraki olaylar onu etkilemez. */
+	/** Frozen copy for the "in progress" report; later events do not affect it. */
 	snapshot(): Rec {
 		const copy = new Rec(this.id, this.t0, this.method, this.url, this.ctx);
 		if(this.lab_base) copy.lab_base = this.lab_base;

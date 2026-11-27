@@ -1,9 +1,9 @@
 import type { Labels } from './types';
 import { get_builtin } from './runtime';
 
-// AsyncLocalStorage ile (Node, nodejs_compat'li Workers) `with_labels` async çağrı ağacını izler.
-// Olmadan label'lar yalnızca `fn`'in senkron kısmına uygulanır.
-// Storage global bir symbol altında tutulur; böylece paketin birden çok kopyası onu paylaşır.
+// With AsyncLocalStorage (Node, Workers with nodejs_compat) `with_labels` follows the async call tree.
+// Without it the labels apply to the synchronous part of `fn` only.
+// The storage is kept under a global symbol, so several copies of the package share it.
 interface Storage {
 	run<T>( store: Labels, fn: () => T ): T;
 	getStore(): Labels | undefined;
@@ -30,7 +30,7 @@ let sync_labels: Labels = EMPTY;
 
 export const current_labels = (): Labels => (storage ? storage.getStore() ?? EMPTY : sync_labels);
 
-/** `fn`'i çalıştırır; içinde başlayan istekler `labels` taşır (iç çağrılar dış olanları key bazında ezer). */
+/** Runs `fn`; requests started inside it carry `labels` (inner calls override outer ones per key). */
 export const with_labels = <T>( labels: Labels, fn: () => T ): T => {
 	const merged = Object.freeze({ ...current_labels(), ...labels });
 	if(storage) return storage.run(merged, fn);
@@ -44,7 +44,7 @@ export const with_labels = <T>( labels: Labels, fn: () => T ): T => {
 	}
 };
 
-/** Label birleşimini string -> string'e indirger: boş değerler atılır, kalanlar string'e çevrilir. */
+/** Reduces a label merge to string -> string: empty values are dropped, the rest converted to strings. */
 export const normalize_labels = ( source: unknown ): Record<string, string> => {
 	const out: Record<string, string> = {};
 	if(!source || typeof source !== 'object') return out;

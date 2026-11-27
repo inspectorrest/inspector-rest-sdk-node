@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 'use strict';
-// Mikro ölçüm (ağ yok, mock adapter'lı axios): istek başına ana thread CPU süresi.
-//   hot   = uygulamanın istek yolunda ödediği (adapter + yaşam döngüsü olayları)
-//   total = hot + SDK'nın kendi serileştirme dilimleri (burada worker thread kapalı, yani ana
-//           thread'de; sıkıştırma libuv havuzunda, gönderim sahte)
+// Micro measurement (no network, axios with a mock adapter): main-thread CPU time per request.
+//   hot   = what the application pays on its request path (adapter + lifecycle events)
+//   total = hot + the SDK's own serialization slices (here the worker thread is off, so on the
+//           main thread; compression in the libuv pool, sending faked)
 //
 //   node --expose-gc micro.js [bodyKB=1] [iterations=20000]
 const axios = require('axios');

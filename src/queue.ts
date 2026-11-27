@@ -1,5 +1,5 @@
-// Bayt muhasebeli FIFO. Öğeler head'den batch builder tarafından alınır ya da bayt sınırı
-// aşıldığında sahibi tarafından en eskiden başlayarak atılır.
+// FIFO with byte accounting. Items are taken from the head by the batch builder or dropped,
+// oldest first, by the owner when the byte bound is exceeded.
 export class ByteQueue<T extends { size: number }> {
 	private items: Array<T | undefined> = [];
 	private head = 0;
@@ -44,7 +44,7 @@ export class ByteQueue<T extends { size: number }> {
 		return rest;
 	}
 
-	/** Kuyruktayken bir öğenin boyutu değişince muhasebeyi doğru tutar. */
+	/** Keeps the accounting right when the size of a queued item changes. */
 	adjust( delta: number ): void {
 		this.bytes += delta;
 	}

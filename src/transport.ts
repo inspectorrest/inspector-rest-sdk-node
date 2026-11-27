@@ -17,18 +17,18 @@ import type { SerializeSettings } from './serialize';
 import { create_state, serialize_record } from './serialize';
 
 export interface TransportHooks {
-	/** Bir kayıt kuyruktan çıktı (serileştirildi, evict edildi ya da çöpe atıldı). */
+	/** A record left the queue (serialized, evicted or discarded). */
 	on_dequeue( rec: Rec ): void;
-	/** Yakalama durdu (kota, 401): süren istekler unutulur. */
+	/** Capturing stopped (quota, 401): running requests are forgotten. */
 	on_capture_stopped(): void;
-	/** Durum değişti (başka bir thread'e de bildirilir). */
+	/** The state changed (also reported to another thread). */
 	on_status?( status: Status ): void;
 }
 
-// Bir event loop diliminde serileştirme işi yaklaşık bu kadar ms'yi aşmaz.
+// Serialization work in one event loop slice does not exceed about this many ms.
 const SLICE_MS = 0.8;
-// Sonuçlanan kayıt kuyrukta en az bu kadar kalır; böylece geç gelen olaylar (örneğin `settled`'dan
-// hemen sonra bildirilen bir `domain` hatası) ona hâlâ birleştirilebilir.
+// A settled record stays in the queue for at least this long, so late events (for example a
+// `domain` error reported right after `settled`) can still be merged into it.
 const GRACE_MS = 50;
 const CHUNK_TARGET = 64 * 1024;
 const MIN_BATCH_BYTES = 64 * 1024;
@@ -105,7 +105,7 @@ export class Transport implements Pipeline {
 		this.hooks.on_status?.(value);
 	}
 
-	// sayaçlar
+	// counters
 	sent_records = 0;
 	sent_batches = 0;
 	rejected_records = 0;
@@ -135,13 +135,13 @@ export class Transport implements Pipeline {
 		this.budget = new LoadBudget(config, now_perf());
 	}
 
-	// ---- yakalama tarafı -------------------------------------------------------------
+	// ---- capture side ---------------------------------------------------------------
 
 	held_bytes(): number {
 		return this.queue.bytes + this.serialized_bytes;
 	}
 
-	/** Yeni kayıtlar için shed seviyesi (0..3). Ucuz: tembel örneklenir. */
+	/** Shed level for new records (0..3). Cheap: sampled lazily. */
 	level(): ShedLevel {
 		this.level_cache = this.budget.level(now_perf(), this.held_bytes() / this.config.max_queue_bytes);
 		return this.level_cache;
@@ -167,7 +167,7 @@ export class Transport implements Pipeline {
 		this.schedule();
 	}
 
-	/** Tutulan en eski veriyi atar; atacak bir şey kalmadıysa false döner. */
+	/** Drops the oldest data held; returns false when nothing is left to drop. */
 	private evict_oldest(): boolean {
 		const old = this.retry_list.shift();
 		if(old) {
@@ -193,7 +193,7 @@ export class Transport implements Pipeline {
 		if(this.queue.bytes >= this.batch_bytes) {
 			if(!this.immediate_pending) {
 				this.immediate_pending = true;
-				// Çağıranın stack'inde değil: ilk batch işi mevcut I/O callback'inden sonra başlar.
+				// Not on the caller's stack: the first batch work starts after the current I/O callback.
 				setImmediate(() => {
 					this.immediate_pending = false;
 					void this.pump();
@@ -226,7 +226,7 @@ export class Transport implements Pipeline {
 			return this.pump_p;
 		}
 		const run = async () => {
-			await null; // asla senkron bitmez: önce `pump_p` atanmalı
+			await null; // never finishes synchronously: `pump_p` must be assigned first
 			try {
 				do {
 					this.repump = false;
@@ -290,7 +290,7 @@ export class Transport implements Pipeline {
 		return this.retry_list.shift();
 	}
 
-	// ---- batch oluşturma ---------------------------------------------------------------
+	// ---- batch building --------------------------------------------------------------
 
 	private async build_batch(): Promise<Batch | undefined> {
 		if(!this.identity_ready) {
@@ -366,7 +366,7 @@ export class Transport implements Pipeline {
 		return batch;
 	}
 
-	/** Biten bir serileştirme diliminin duvar saati ve CPU süresi. */
+	/** Wall-clock and CPU time of a finished serialization slice. */
 	private note_block( wall_ms: number, cpu_ms: number ): void {
 		this.max_block_ms = Math.max(this.max_block_ms, wall_ms);
 		this.max_block_cpu_ms = Math.max(this.max_block_cpu_ms, cpu_ms);
@@ -386,7 +386,7 @@ export class Transport implements Pipeline {
 		this.serialized_bytes -= batch.bytes;
 	}
 
-	// ---- gönderme --------------------------------------------------------------------
+	// ---- sending ---------------------------------------------------------------------
 
 	private start_send( batch: Batch ): void {
 		this.n_in_flight++;
@@ -431,7 +431,7 @@ export class Transport implements Pipeline {
 			let text = '';
 			try {
 				text = await res.text();
-			} catch { /* gövde okunamıyor: durum karar verir */ }
+			} catch { /* body unreadable: the status decides */ }
 			this.budget.add_wire_bytes(body.byteLength);
 			return this.classify(res.status, res.headers.get('retry-after'), text);
 		} catch (err) {
@@ -449,7 +449,7 @@ export class Transport implements Pipeline {
 			let code: unknown;
 			try {
 				code = (JSON.parse(text) as { error?: { code?: unknown } })?.error?.code;
-			} catch { /* JSON değil */ }
+			} catch { /* not JSON */ }
 			if(status === 429 && code === QUOTA_EXCEEDED_CODE) return { kind: 'quota', status, delay_ms: delay_ms ?? QUOTA_RETRY_MS, reason: 'monthly request limit reached' };
 			if(status === 403 && code === ORGANIZATION_SUSPENDED_CODE) return { kind: 'quota', status, delay_ms: delay_ms ?? QUOTA_RETRY_MS, reason: 'organization suspended' };
 			if(status === 429) return { kind: 'retry', status, ...(delay_ms === undefined ? {} : { delay_ms }), detail: 'rate limited' };
@@ -513,7 +513,7 @@ export class Transport implements Pipeline {
 					const first = res.rejected?.[0];
 					this.warn_limited('rejected', `${rejected} record(s) rejected by the server${first ? ` (first: ${first.reason})` : ''}`);
 				}
-			} catch { /* yanıt gövdesi yalnızca bilgi amaçlı */ }
+			} catch { /* the response body is informational only */ }
 		}
 	}
 
@@ -555,7 +555,7 @@ export class Transport implements Pipeline {
 		this.next_send_at = Date.now() + delay;
 		batch.ready_at = this.next_send_at;
 
-		// Retry batch'leri sıra numarasına göre sıralı tutulur.
+		// Retry batches are kept ordered by sequence number.
 		let at = this.retry_list.length;
 		while(at > 0 && (this.retry_list[at - 1] as Batch).seq > batch.seq) at--;
 		this.retry_list.splice(at, 0, batch);
@@ -563,7 +563,7 @@ export class Transport implements Pipeline {
 		this.arm(delay);
 	}
 
-	// ---- durum geçişleri -------------------------------------------------------------
+	// ---- state transitions -----------------------------------------------------------
 
 	private stop_capturing(): void {
 		for(const rec of this.queue.clear()) this.hooks.on_dequeue(rec);
@@ -596,7 +596,7 @@ export class Transport implements Pipeline {
 		unref(this.probe_timer);
 	}
 
-	/** Boş batch: limit yakalamaya yeniden izin verdiğinde sunucu 200 yanıtlar. */
+	/** Empty batch: the server answers 200 once the limit allows capturing again. */
 	private async probe(): Promise<void> {
 		if(this.status !== 'quota_exceeded') return;
 		const batch = this.new_batch([], 0, { records: 0, text_bodies: 0, binary_bodies: 0 });
@@ -634,7 +634,7 @@ export class Transport implements Pipeline {
 		return this.status === 'active' && (this.queue.length > 0 || this.n_in_flight > 0);
 	}
 
-	// Pump'ı, uçuşta hiçbir şey kalmayana ve şu an gönderilebilecek bir şey olmayana kadar çalıştırır.
+	// Runs the pump until nothing is in flight and nothing can be sent right now.
 	private async drain(): Promise<void> {
 		for(;;) {
 			await this.pump();
@@ -651,7 +651,7 @@ export class Transport implements Pipeline {
 		});
 	}
 
-	/** Şu an kuyrukta olanı gönderir (backoff / circuit'e uyarak); `close_timeout_ms` ile sınırlıdır. */
+	/** Sends what is queued right now (honoring backoff / circuit); bounded by `close_timeout_ms`. */
 	async flush(): Promise<void> {
 		if(this.status !== 'active') return;
 		this.force = true;
@@ -662,7 +662,7 @@ export class Transport implements Pipeline {
 		}
 	}
 
-	/** Tutulan her şeyin son teslim denemesi, backoff yok sayılır; sonra durur. */
+	/** Final delivery attempt of everything held, backoff ignored; then stops. */
 	async close(): Promise<void> {
 		if(this.status === 'closed') return;
 		const was_active = this.status === 'active';

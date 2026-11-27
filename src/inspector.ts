@@ -20,22 +20,22 @@ import type * as Fs from 'node:fs';
 import type * as Path from 'node:path';
 import type * as WorkerThreads from 'node:worker_threads';
 
-// Toplar yaşam döngüsü olaylarını (`on_request`, `on_response`, `on_body`, `on_retry`,
-// `on_error`, `on_settled`) istek başına TEK kayıtta birleştirir ve biten kayıtları
-// pipeline'a (ana thread'de `Transport`, ya da worker thread'de `WorkerPipeline`) verir.
-// `on_*` metotları sıcak yoldur: yalnızca referans tutar, kopyalamaz, encode etmez, fırlatmaz.
+// Merges the lifecycle events (`on_request`, `on_response`, `on_body`, `on_retry`,
+// `on_error`, `on_settled`) into ONE record per request and hands finished records to the
+// pipeline (`Transport` on the main thread, or `WorkerPipeline` on a worker thread).
+// The `on_*` methods are the hot path: they only keep references, never copy, encode or throw.
 //
-// Label'lar key bazında birleşir, sonraki öncekini ezer: runtime identity (`server_host`,
-// `app_package`, `app_commit`) < config `labels` < `with_labels(...)` bağlamı < adapter'ın
-// verdiği istek label'ları. Bağlam istek başladığında yakalanır.
+// Labels merge per key, later ones win: runtime identity (`server_host`,
+// `app_package`, `app_commit`) < config `labels` < `with_labels(...)` context < request labels
+// given by the adapter. The context is captured when the request starts.
 //
-// `app_package` / `app_commit`, `create_inspector(...)` çağıran paketi gösterir; bu yüzden
-// stack bu fonksiyonun başında, senkron olarak alınır.
+// `app_package` / `app_commit` point at the package that calls `create_inspector(...)`, so the
+// stack is taken synchronously at the start of this function.
 
 const SWEEP_MS = 500;
-// Hiç sonuçlanmayan istek (zaten "devam ediyor" olarak bildirilmiştir) bu süre sonra unutulur.
+// A request that never settles (already reported as "in progress") is forgotten after this long.
 const ABANDON_MS = 11 * 60 * 1000;
-// Aynı anda izlenen istek sayısının üst sınırı.
+// Upper bound of the requests tracked at the same time.
 const MAX_PENDING = 100_000;
 
 const noop_inspector = (): Inspector => ({
@@ -54,7 +54,7 @@ const noop_inspector = (): Inspector => ({
 	} satisfies InspectorStats),
 });
 
-// Derlenmiş worker dosyası bu dosyanın yanındadır; kaynaktan (test) çalışırken `dist/` altından bulunur.
+// The compiled worker file sits next to this file; when running from source (tests) it is found under `dist/`.
 const find_worker_file = (): string | undefined => {
 	const fs = get_builtin<typeof Fs>('node:fs');
 	const path = get_builtin<typeof Path>('node:path');
@@ -134,7 +134,7 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 
 	let pipeline: Pipeline = make_worker() ?? make_local();
 
-	// ---- "devam ediyor" kayıtları ------------------------------------------------------
+	// ---- "in progress" records ------------------------------------------------------
 
 	const report_in_progress = ( rec: Rec ): void => {
 		rec.progress_sent = true;
@@ -169,17 +169,17 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 		(sweep_timer as { unref?: () => void }).unref?.();
 	};
 
-	// ---- sıcak yol ---------------------------------------------------------------------
+	// ---- hot path ---------------------------------------------------------------------
 
 	const find = ( id: string ): Rec | undefined => pending.get(id) ?? queued.get(id);
 
-	// Kaydın boyutu değişince bayt muhasebesini düzeltir.
+	// Corrects the byte accounting when the size of a record changes.
 	const touch = ( rec: Rec, before: number ): void => {
 		const delta = rec.size - before;
 		if(delta !== 0 && rec.t_queued > 0) pipeline.adjust_queued(delta);
 	};
 
-	// Süren isteklerin sayısı sınırlıdır; aşılırsa en eskisi unutulur.
+	// The number of running requests is bounded; beyond it the oldest is forgotten.
 	const remember = ( rec: Rec ): void => {
 		if(pending.size >= MAX_PENDING) {
 			const oldest = pending.keys().next();
@@ -191,8 +191,8 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 
 	const known_binary = ( raw: unknown, headers: unknown ): boolean => is_flat_body(raw) && content_type_kind(header_get(headers as never, 'content-type')) === true;
 
-	// Yük bütçesi: seviye 1 binary gövdeleri, seviye 2 bütün gövdeleri kayıttan ayırır (bellek de
-	// hemen boşalır); ayrılan gövdenin yalnızca boyutu gider.
+	// Load budget: level 1 detaches binary bodies, level 2 all bodies from the record (the memory is
+	// freed right away); only the size of a detached body is sent.
 	const shed_bodies = ( rec: Rec, level: ShedLevel ): void => {
 		let text = 0;
 		let binary = 0;
@@ -251,7 +251,7 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 			const before = rec.size;
 			rec.on_request(p, keep_bodies);
 			touch(rec, before);
-		} catch { /* inspector isteği asla etkilemez */ }
+		} catch { /* the inspector never affects the request */ }
 	};
 
 	const on_response = ( p: ResponsePayload ): void => {
@@ -262,7 +262,7 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 			const before = rec.size;
 			rec.on_response(p);
 			touch(rec, before);
-		} catch { /* yoksay */ }
+		} catch { /* ignore */ }
 	};
 
 	const on_body = ( p: BodyPayload ): void => {
@@ -273,7 +273,7 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 			const before = rec.size;
 			rec.on_body(p, keep_bodies);
 			touch(rec, before);
-		} catch { /* yoksay */ }
+		} catch { /* ignore */ }
 	};
 
 	const on_retry = ( p: RetryPayload ): void => {
@@ -284,7 +284,7 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 			const before = rec.size;
 			rec.on_retry(p);
 			touch(rec, before);
-		} catch { /* yoksay */ }
+		} catch { /* ignore */ }
 	};
 
 	const on_error = ( p: ErrorPayload ): void => {
@@ -295,7 +295,7 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 			const before = rec.size;
 			rec.on_error(p);
 			touch(rec, before);
-		} catch { /* yoksay */ }
+		} catch { /* ignore */ }
 	};
 
 	const on_settled = ( p: SettledPayload ): void => {
@@ -309,10 +309,10 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 			if(!rec.url && p.url) rec.url = p.url;
 			pending.delete(p.request_id);
 			finalize(rec);
-		} catch { /* yoksay */ }
+		} catch { /* ignore */ }
 	};
 
-	// Paketlenmiş adapter'lar: olaylarla aynı davranış, aramalar ve payload nesneleri olmadan.
+	// Bundled adapters: same behavior as the events, without the lookups and payload objects.
 	const fast: FastApi = {
 		start: ( request_id, method, url, base_labels, labels, headers, body ) => {
 			if(pipeline.status !== 'active') return undefined;
@@ -367,7 +367,7 @@ export const create_inspector = ( config: InspectorConfig = {} ): Inspector => {
 		},
 	};
 
-	// ---- yaşam döngüsü ------------------------------------------------------------------
+	// ---- lifecycle ----------------------------------------------------------------------
 
 	const remove_exit_hooks = cfg.auto_flush
 		? install_exit_hooks(() => pipeline.flush(), () => pipeline.has_work())

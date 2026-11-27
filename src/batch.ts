@@ -17,11 +17,11 @@ export interface Batch {
 	dropped: IngestDropped;
 	chunks: Chunk[];
 	record_count: number;
-	/** Serileştirilmiş JSON baytları + binary parça baytları. */
+	/** Serialized JSON bytes + binary part bytes. */
 	bytes: number;
-	/** Şimdiye kadarki başarısız gönderim denemeleri. */
+	/** Failed send attempts so far. */
 	failures: number;
-	/** Bu duvar saati zamanından önce yeniden gönderme. */
+	/** Do not re-send before this wall-clock time. */
 	ready_at: number;
 }
 
@@ -29,7 +29,7 @@ export const SLICE = 32 * 1024;
 const FLUSH_PENDING_AT = 128 * 1024;
 const COMMA = encode_utf8(',');
 
-/** Bir chunk'ın serileştirilmiş kayıtlarını bayt buffer'ları olarak toplar. */
+/** Collects the serialized records of a chunk as byte buffers. */
 export class ChunkBuilder {
 	bufs: Uint8Array[] = [];
 	bytes = 0;
@@ -53,7 +53,7 @@ export class ChunkBuilder {
 		this.pending_len = 0;
 	}
 
-	/** Büyük bir gövde metnini dilim dilim escape eder; `tick` dilimler arasında event loop'a söz bırakabilir. */
+	/** Escapes a large body text slice by slice; `tick` can yield to the event loop between slices. */
 	async add_big( big: Big, tick: () => Promise<void> ): Promise<void> {
 		const source = big.source;
 		if(typeof source === 'string') {
@@ -108,7 +108,7 @@ export interface Assembled {
 	content_type: string;
 }
 
-/** JSON gövde ya da binary varsa `multipart/form-data` (önce JSON parçası, sonra her binary gövde için bir parça). */
+/** JSON body, or `multipart/form-data` when there are binaries (the JSON part first, then one part per binary body). */
 export const assemble = ( batch: Batch, info: EnvelopeInfo, sent_at: number ): Assembled => {
 	const json: Uint8Array[] = [envelope_head(batch, info, sent_at)];
 	const parts: BinaryPart[] = [];
@@ -150,8 +150,8 @@ export const concat_bytes = ( list: Uint8Array[] ): Uint8Array => {
 const UNIT_MAX = 2 * 1024 * 1024;
 
 /**
- * `bufs` dizisini 2 MiB'a kadar bağımsız birimler halinde sıkıştırır (libuv havuzunda paralel)
- * ve sonuçları birleştirir. Birleştirilmiş zstd frame'leri / gzip üyeleri tek akış olarak çözülür.
+ * Compresses `bufs` in independent units of up to 2 MiB (in parallel in the libuv pool)
+ * and concatenates the results. Concatenated zstd frames / gzip members decode as one stream.
  */
 export const compress_bufs = async ( bufs: Uint8Array[], compressor: Compressor ): Promise<Uint8Array> => {
 	if(compressor.codec === 'none') return concat_bytes(bufs);
@@ -175,7 +175,7 @@ export const compress_bufs = async ( bufs: Uint8Array[], compressor: Compressor 
 	return concat_bytes(await Promise.all(units.map(( unit ) => compressor.compress(unit))));
 };
 
-/** Bir batch'i chunk sınırında ikiye böler; tek chunk varsa undefined döner. */
+/** Splits a batch in two at a chunk boundary; returns undefined when there is a single chunk. */
 export const split_chunks = ( chunks: Chunk[] ): [Chunk[], Chunk[]] | undefined => {
 	if(chunks.length < 2) return undefined;
 	const half = Math.ceil(chunks.length / 2);
