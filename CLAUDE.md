@@ -1,7 +1,8 @@
 # @inspector-rest/sdk
 
-**Durum:** Geliştirme aşamasında
+**Durum:** Yayında
 **Tür:** Bağımsız kütüphane / ürün
+**Yayın:** npm (`@inspector-rest/sdk`)
 
 inspector.rest için Node SDK'sı (npm paketi `@inspector-rest/sdk`, TypeScript strict, çalışma zamanı bağımlılığı yok, `engines.node >=22`). HTTP client'ların isteklerini kaydeder: axios adapter'ı (`@inspector-rest/sdk/axios`), `@sqaft-reverse/client` observer'ı (`@inspector-rest/sdk/reverse-client`) ve herhangi bir client için yaşam döngüsü olayları (`on_request`, `on_response`, `on_body`, `on_retry`, `on_error`, `on_settled`). Ingest wire şeması bu repodadır (`schema/ingest.schema.json`, `@inspector-rest/sdk/schema`). PHP SDK'sı ayrı repodadır (`inspector-rest-sdk-php`). Müşteriye yönelik doküman: `README.md` (İngilizce).
 
@@ -31,3 +32,9 @@ Bu repoda kod yorumları İngilizcedir (workspace dil kuralının istisnası); r
 - Ingest sözleşmesi (api tarafı): kayıt başına doğrulama ve `{ accepted, rejected[] }`, `413` → SDK böler, `429 quota_exceeded` ve `403 organization_suspended` → SDK yakalamayı durdurur ve `Retry-After` sonrası boş batch ile dener, `503 + Retry-After` → SDK bekler, `401` → SDK kapanır. SDK `zstd` (yoksa `gzip`) `content-encoding`'i ve büyük batch'lerde birleştirilmiş birden çok frame / member gönderir; api bunları tek akış olarak açabilmelidir.
 - Benchmark hedefleri `bench/thresholds.json`'dadır: SDK'nın aynı senaryonun SDK'sız koşusuna göre ekleyebileceği yük. Küçük gövdede istek/sn kaybı ≤ %12 ve p99 artışı ≤ 5 ms; her senaryoda SDK kaynaklı event loop bloğu ≤ 2 ms, istek/sn kaybı ≤ %20, bellek artışı ≤ 256 MB; ingest erişilebilirken `close()`'da kayıp kayıt 0. Dosya hedefleri (`spec`) ve kapının zorladığı sınırları (`limit`) ayrı tutar; `node bench/check.js <ad> --strict` hedefleri uygular.
 - Tüketicileri görmek için `updeps graph`.
+
+## Yayın
+
+- Paket npm'de yayındadır; sürümler semver'e göre artırılır, her sürüm `CHANGELOG.md`'ye yazılır. Kırıcı değişiklik yeni bir major sürümle çıkar.
+- Yayın `.github/workflows/publish.yml` ile yapılır (yalnızca elle: `gh workflow run publish.yml --ref main`): `package.json`'daki sürüm npm'de yoksa test + build + `npm publish`, ardından `v<sürüm>` tag'i ve GitHub Release. Kimlik doğrulama npm trusted publishing'dir (OIDC; token secret'ı yok); güvenilen yayıncı npm'de bu repo ve `publish.yml` ile tanımlıdır.
+- Akış: `version` artırılır, `CHANGELOG.md`'ye girdi eklenir, commit + push, iş akışı çalıştırılır, `npm view <paket> version` ile doğrulanır. Projenin `/deploy` skill'i bunu yapar.

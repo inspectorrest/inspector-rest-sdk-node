@@ -1,0 +1,70 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+
+# package.json'daki sürüm npm'de yoksa paketi yayınlar (trusted publishing / OIDC: token secret'ı yok, public repoda
+# provenance otomatik), `v<sürüm>` tag'ini ve GitHub Release'i oluşturur. Sürüm zaten yayındaysa hiçbir şey yapmaz.
+# Güvenilen yayıncı npm'de bu dosya adıyla tanımlıdır (`npm trust github <paket> --repository <sahip/repo> --file publish.yml`).
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: publish-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Version
+        id: v
+        run: |
+          set -euo pipefail
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "$name@$version zaten yayında"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test and build
+        if: steps.v.outputs.published == 'false'
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm test --if-present
+          npm run build --if-present
+
+      - name: Publish
+        if: steps.v.outputs.published == 'false'
+        run: |
+          npm install -g npm@latest
+          npm publish --access public
+
+      - name: Tag and release
+        if: steps.v.outputs.published == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            git tag "$tag"
+            git push origin "$tag"
+          fi
+          notes=$(awk -v v="$VERSION" '$0 ~ "^## \\[?"v"\\]?" {f=1; next} /^## / {if (f) exit} f' CHANGELOG.md 2>/dev/null || true)
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "${notes:-$tag}"

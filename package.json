@@ -40,6 +40,9 @@
 		"type": "git",
 		"url": "git+https://github.com/inspectorrest/inspector-rest-sdk-node.git"
 	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"author": "Yakup Yigit <mail@yakupyigit.com>",
 	"license": "MIT",
 	"engines": {
